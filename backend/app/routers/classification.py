@@ -1,4 +1,7 @@
-"""POST /api/classification/predict  (farmers only)
+"""POST /api/classification/predict  (farmers and buyers)
+
+A buyer's own scan is saved under the buyer's account and stays private to them;
+the farmer/buyer access rules do not apply to a buyer's own samples.
 
 Image preprocessing -> MobileNetV2 inference -> quality classification -> confidence score
 -> database storage. Everything happens inside this FastAPI application.
@@ -14,12 +17,13 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
-from ..constants import NOT_COPRA, SAMPLE_CODE_LOCK
+from ..constants import COPRA_NOT_DETECTED_MESSAGE, NOT_COPRA, SAMPLE_CODE_LOCK
 from ..database import get_db
 from ..deps import CurrentUser, require_role
 from ..models import ClassificationResult, CopraImage, CopraSample, QualityClass
 from ..schemas import GradingResponse
 from ..services.classifier import CopraClassifier, ModelNotAvailable
+from ..services.copra_detection import CopraDetectionUnavailable
 from ..services.grading_queries import find_grading_by_id
 from ..services.image_utils import ImageProcessingError, detect_image_type, preprocess_image
 
@@ -38,7 +42,7 @@ def _remove_file(path) -> None:
 async def predict(
     request: Request,
     image: UploadFile = File(...),
-    user: CurrentUser = Depends(require_role("farmer")),
+    user: CurrentUser = Depends(require_role("farmer", "buyer")),
     db: AsyncSession = Depends(get_db),
 ):
     classifier: CopraClassifier = request.app.state.classifier
@@ -60,11 +64,40 @@ async def predict(
     if not classifier.loaded:
         raise HTTPException(503, "The grading model is not available right now. Please try again later.")
 
-    # 3. preprocess (Pillow + OpenCV), then run the model (nothing is saved if this fails)
+    # 2b. The detector is a separate model. If it is required but missing, refuse to grade:
+    #     guessing a quality class for an unknown object would be worse than saying "try later".
+    detector_ready = bool(getattr(classifier, "detector_loaded", False))
+    if settings.copra_detection_required and not detector_ready:
+        logger.error("Copra detector is not available: %s", getattr(classifier, "detector_error", ""))
+        raise HTTPException(
+            503,
+            "Copra detection is not available right now. Please try again later.",
+        )
+
+    # 3. preprocess (Pillow + OpenCV), then run the models (nothing is saved if this fails)
     try:
         batch = await run_in_threadpool(preprocess_image, data)
     except ImageProcessingError:
         raise HTTPException(422, "Could not read this image. Please choose another photo.") from None
+
+    # 3a. STAGE 1 - copra detection. This must succeed before any quality grade is produced.
+    if detector_ready:
+        try:
+            detection = await run_in_threadpool(classifier.detect_copra, batch)
+        except CopraDetectionUnavailable:
+            raise HTTPException(503, "Copra detection is not available right now. Please try again later.") from None
+        except Exception:
+            logger.exception("Copra detection failed")
+            raise HTTPException(500, "The image could not be checked for copra.") from None
+        if not detection.is_copra:
+            logger.info(
+                "Upload rejected: copra detector probability %.3f (threshold %.3f)",
+                detection.probability,
+                detection.threshold,
+            )
+            raise HTTPException(422, COPRA_NOT_DETECTED_MESSAGE)
+
+    # 3b. STAGE 2 - quality classification (only reached when copra was detected).
     try:
         label, confidence = await run_in_threadpool(classifier.predict, batch)
     except ModelNotAvailable:
@@ -73,15 +106,9 @@ async def predict(
         logger.exception("Prediction failed")
         raise HTTPException(500, "The grading model could not process this image.") from None
 
-    # 3b. no copra in the photo -> fail, save nothing, and ask for another photo.
-    #     (a) the model has a "Not Copra" output and chose it, or
-    #     (b) the model is too unsure about every grade (REJECT_BELOW_CONFIDENCE in .env, 0 turns this off)
+    # "Not Copra" (when the model was trained with it) and very low confidence are also rejections.
     if label == NOT_COPRA or confidence < settings.reject_below_confidence:
-        raise HTTPException(
-            422,
-            "No copra detected in this photo. Please take a clear, close photo of the copra "
-            "in good daylight, or choose another photo.",
-        )
+        raise HTTPException(422, COPRA_NOT_DETECTED_MESSAGE)
 
     # 4. save the photo, then sample + image + result in ONE transaction
     filename = uuid.uuid4().hex + extension  # random name: the client's file name is never used

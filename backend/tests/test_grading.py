@@ -6,6 +6,8 @@ import pytest
 
 from .conftest import make_jpeg, make_png, new_user, upload
 
+from app.constants import COPRA_NOT_DETECTED_MESSAGE
+
 
 def stored_files(client):
     return sorted(p.name for p in client.images_dir.iterdir() if p.is_file())
@@ -21,7 +23,7 @@ def test_farmer_grades_a_photo_and_everything_is_saved(client, farmer, fake, db)
     assert g["confidence_score"] == 93.4
     assert g["needs_review"] is False
     assert g["sample_code"].startswith("COPRA-")
-    assert g["image_url"].startswith("/images/")
+    assert g["image_url"].startswith("/api/images/")
     assert g["farmer"] == {"user_id": farmer["id"], "name": "Juan Dela Cruz"}
     assert g["grade_description"]
     assert "well dried" in g["recommendation"]  # created by the API, not read from the database
@@ -45,11 +47,16 @@ def test_farmer_grades_a_photo_and_everything_is_saved(client, farmer, fake, db)
     assert float(row["confidence_score"]) == 93.4
     assert row["image_path"].startswith("uploaded_images/") and row["image_path"].endswith(".jpg")
 
-    # the photo file exists on disk and can be opened through /images/...
+    # the photo file exists on disk and only its owner can open it through /api/images/...
     new_files = set(stored_files(client)) - set(before)
     assert new_files == {row["image_path"].split("/")[-1]}
-    shown = client.get(g["image_url"])
+    shown = client.get(g["image_url"], headers=farmer["headers"])
     assert shown.status_code == 200 and shown.content[:3] == b"\xff\xd8\xff"
+    assert client.get(g["image_url"]).status_code == 401
+
+    # stage 1 ran (and said yes) before stage 2 produced the grade
+    assert fake.detect_calls == 1
+    assert fake.last_detection_batch.shape == fake.last_batch.shape
 
 
 def test_png_is_accepted(client, farmer, fake):
@@ -66,8 +73,33 @@ def test_low_confidence_is_flagged_and_recommendation_has_note(client, farmer, f
     assert "not very sure" in g["recommendation"]
 
 
-def test_buyer_cannot_grade_and_login_is_required(client, buyer, fake):
-    assert upload(client, buyer).status_code == 403
+def test_buyer_can_grade_and_own_scan_stays_private(client, farmer, buyer, fake):
+    res = upload(client, buyer)
+    assert res.status_code == 201, res.text
+    g = res.json()["grading"]
+    assert g["owner_role"] == "buyer"
+    assert g["farmer"] == {"user_id": buyer["id"], "name": "Maria Buyer"}
+
+    # The buyer's own list is separate from the farmer records shared with them.
+    own = client.get("/api/history", headers=buyer["headers"], params={"scope": "own"}).json()
+    assert [i["id"] for i in own["items"]] == [g["id"]]
+    shared = client.get("/api/history", headers=buyer["headers"], params={"scope": "farmers"}).json()
+    assert shared["total"] == 0
+
+    # The owner can open the photo and the detail...
+    assert client.get(g["image_url"], headers=buyer["headers"]).status_code == 200
+    assert client.get(f"/api/gradings/{g['id']}", headers=buyer["headers"]).status_code == 200
+
+    # ...but no other buyer and no farmer can.
+    other_buyer = new_user(client, "buyer", name="Other Buyer")
+    assert client.get(g["image_url"], headers=other_buyer["headers"]).status_code == 404
+    assert client.get(f"/api/gradings/{g['id']}", headers=other_buyer["headers"]).status_code == 403
+    assert client.get("/api/history", headers=other_buyer["headers"]).json()["total"] == 0
+    assert client.get(g["image_url"], headers=farmer["headers"]).status_code == 404
+    assert client.get(f"/api/gradings/{g['id']}", headers=farmer["headers"]).status_code == 403
+    assert client.get("/api/history", headers=farmer["headers"]).json()["total"] == 0
+
+    # login is still required
     res = client.post("/api/classification/predict", files={"image": ("a.jpg", make_jpeg(), "image/jpeg")})
     assert res.status_code == 401
 
@@ -170,7 +202,12 @@ def test_get_grading_rules(client, farmer, buyer, fake):
     gid = upload(client, farmer).json()["grading"]["id"]
 
     assert client.get(f"/api/gradings/{gid}", headers=farmer["headers"]).status_code == 200
-    assert client.get(f"/api/gradings/{gid}", headers=buyer["headers"]).status_code == 200  # buyers can view any
+
+    # A buyer has NO access until this farmer approves a request.
+    denied_buyer = client.get(f"/api/gradings/{gid}", headers=buyer["headers"])
+    assert denied_buyer.status_code == 403
+    assert "access request" in denied_buyer.json()["error"]
+
     denied = client.get(f"/api/gradings/{gid}", headers=other_farmer["headers"])
     assert denied.status_code == 403
     assert denied.json() == {"error": "You can only view your own gradings."}
@@ -197,8 +234,9 @@ def test_history_roles_and_filters(client, buyer, fake, db):
     assert mine["total"] == 2 and mine["limit"] == 50 and mine["offset"] == 0
     assert mine["items"][0]["id"] == a2  # newest first
 
+    # A buyer with no approved farmer sees nothing at all - not even the public directory here.
     everyone = client.get("/api/history", headers=buyer["headers"], params={"limit": 100}).json()
-    assert {a1, a2, b1} <= {i["id"] for i in everyone["items"]}
+    assert everyone["items"] == [] and everyone["total"] == 0
 
     poor = client.get("/api/history", headers=farmer_a["headers"], params={"grade": "Poorly Dried"}).json()
     assert [i["id"] for i in poor["items"]] == [a2]
@@ -224,6 +262,8 @@ def test_history_roles_and_filters(client, buyer, fake, db):
 def test_history_input_validation(client, farmer):
     h = farmer["headers"]
     cases = [
+        ({"scope": "all"}, 'scope must be "own" or "farmers".'),
+        ({"scope": "farmers"}, "scope=farmers is only available to buyers."),
         ({"grade": "Excellent"}, "grade must be one of: Well-Dried, Moderately Dried, Poorly Dried."),
         ({"from": "2026-13-45"}, "from must be a date like 2026-09-30."),
         ({"to": "yesterday"}, "to must be a date like 2026-09-30."),
@@ -262,6 +302,17 @@ def tiny_model_files(tmp_path_factory):
     return folder / "m.keras", folder / "names.json"
 
 
+@pytest.fixture()
+def detector_not_required(monkeypatch):
+    """The tiny test model has a 3-value feature layer, so the real detector cannot be used."""
+    from dataclasses import replace
+
+    from app.config import settings
+    from app.routers import classification
+
+    monkeypatch.setattr(classification, "settings", replace(settings, copra_detection_required=False))
+
+
 def test_real_classifier_loads_and_predicts(tiny_model_files):
     from app.services.classifier import CopraClassifier
     from app.services.image_utils import preprocess_image
@@ -274,7 +325,7 @@ def test_real_classifier_loads_and_predicts(tiny_model_files):
     assert 0 <= confidence <= 100
 
 
-def test_full_api_with_real_keras_model(client, farmer, tiny_model_files):
+def test_full_api_with_real_keras_model(client, farmer, tiny_model_files, detector_not_required):
     from app.services.classifier import CopraClassifier
 
     classifier = CopraClassifier(*tiny_model_files)
@@ -328,12 +379,68 @@ def test_preprocess_handles_rotation_png_and_grayscale():
         preprocess_image(b"not an image")
 
 
+def test_non_copra_photo_is_rejected_before_classification(client, farmer, fake, db):
+    """Stage 1 says no -> stage 2 must never run and nothing may be saved."""
+    before = stored_files(client)
+    before_samples = db("SELECT count(*) AS n FROM kopragrade.copra_samples")[0]["n"]
+    fake.is_copra = False
+
+    res = upload(client, farmer)
+
+    assert res.status_code == 422
+    assert res.json() == {"error": COPRA_NOT_DETECTED_MESSAGE}
+    assert fake.detect_calls == 1
+    assert fake.last_batch is None  # the grade model was never called
+    assert stored_files(client) == before
+    assert db("SELECT count(*) AS n FROM kopragrade.copra_samples")[0]["n"] == before_samples
+
+
+def test_missing_required_detector_is_503_and_nothing_saved(client, farmer, fake):
+    fake.detector_loaded = False
+    fake.detector_error = "Copra detector not found."
+    before = stored_files(client)
+
+    res = upload(client, farmer)
+
+    assert res.status_code == 503
+    assert "Copra detection is not available" in res.json()["error"]
+    assert fake.detect_calls == 0 and fake.last_batch is None
+    assert stored_files(client) == before
+
+
+def test_detector_can_be_optional_for_development(client, farmer, fake, monkeypatch):
+    """With COPRA_DETECTION_REQUIRED=false grading still works when no detector is installed."""
+    from dataclasses import replace
+
+    from app.config import settings
+    from app.routers import classification
+
+    monkeypatch.setattr(classification, "settings", replace(settings, copra_detection_required=False))
+    fake.detector_loaded = False
+
+    res = upload(client, farmer)
+
+    assert res.status_code == 201, res.text
+    assert fake.detect_calls == 0
+    assert fake.last_batch is not None
+
+
+def test_detector_crash_is_500_and_nothing_saved(client, farmer, fake):
+    fake.detection_raises = True
+    before = stored_files(client)
+    res = upload(client, farmer)
+    assert res.status_code == 500
+    assert res.json() == {"error": "The image could not be checked for copra."}
+    assert fake.last_batch is None
+    assert stored_files(client) == before
+
+
 def test_not_copra_label_is_rejected_and_nothing_is_saved(client, farmer, fake):
     before = stored_files(client)
     fake.label, fake.confidence = "Not Copra", 97.0
     res = upload(client, farmer)
     assert res.status_code == 422
-    assert "No copra detected" in res.json()["error"]
+    assert res.json() == {"error": COPRA_NOT_DETECTED_MESSAGE}
     assert stored_files(client) == before  # no photo kept
 
 
@@ -342,5 +449,5 @@ def test_very_unsure_photo_is_rejected(client, farmer, fake):
     fake.label, fake.confidence = "Poorly Dried", 38.0  # below REJECT_BELOW_CONFIDENCE (50)
     res = upload(client, farmer)
     assert res.status_code == 422
-    assert "No copra detected" in res.json()["error"]
+    assert res.json() == {"error": COPRA_NOT_DETECTED_MESSAGE}
     assert stored_files(client) == before

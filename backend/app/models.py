@@ -55,3 +55,20 @@ class ClassificationResult(Base):
     quality_class_id: Mapped[int] = mapped_column(ForeignKey("kopragrade.quality_classes.quality_class_id"))
     confidence_score: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     classified_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+
+
+class AccessRequest(Base):
+    """A buyer's request to see one farmer's copra records, and the farmer's decision.
+
+    Buyer records stay private until a row for (farmer_id, buyer_id) has status "approved".
+    """
+
+    __tablename__ = "access_requests"
+
+    request_id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("kopragrade.users.user_id"))
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("kopragrade.users.user_id"))
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    message: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

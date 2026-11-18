@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../core/theme.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
+import '../widgets/auth_shell.dart';
 import '../widgets/common.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -62,109 +64,125 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Create account')),
-      body: SafeArea(
-        child: ResponsiveBody(
-          maxWidth: 420,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SectionHeading(
-                    'Join KopraGrade',
-                    subtitle: 'Create your farmer or buyer account.',
+    return AuthShell(
+      title: 'Create account',
+      child: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Join KopraGrade',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: KopraSpace.sm),
+              Text(
+                'Create your farmer or buyer account. You can change these '
+                'details later from your profile.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: KopraPalette.muted,
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: KopraSpace.lg),
+                ErrorBanner(_error ?? ''),
+              ],
+              const SizedBox(height: KopraSpace.xl),
+              Text(
+                'Account type',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: KopraSpace.sm),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: 'farmer',
+                    label: Text('Farmer'),
+                    icon: Icon(Icons.agriculture_outlined),
                   ),
-                  if (_error != null) ...[
-                    ErrorBanner((_error ?? '')),
-                    const SizedBox(height: 16),
-                  ],
-                  const Text(
-                    'Account type',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                        value: 'farmer',
-                        label: Text('Farmer'),
-                        icon: Icon(Icons.agriculture),
-                      ),
-                      ButtonSegment(
-                        value: 'buyer',
-                        label: Text('Buyer'),
-                        icon: Icon(Icons.storefront),
-                      ),
-                    ],
-                    selected: {_role},
-                    onSelectionChanged: (s) => setState(() => _role = s.first),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _name,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Full name',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
-                    validator: validateName,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                    ),
-                    validator: validateEmail,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: _hide,
-                    decoration: InputDecoration(
-                      labelText: 'Password (at least 8 characters)',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        tooltip: _hide ? 'Show password' : 'Hide password',
-                        icon: Icon(
-                          _hide ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () => setState(() => _hide = !_hide),
-                      ),
-                    ),
-                    validator: validatePassword,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _confirm,
-                    obscureText: _hide,
-                    decoration: const InputDecoration(
-                      labelText: 'Confirm password',
-                      prefixIcon: Icon(Icons.lock_outline),
-                    ),
-                    validator: (v) =>
-                        v != _password.text ? 'Passwords do not match.' : null,
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Sign up'),
+                  ButtonSegment(
+                    value: 'buyer',
+                    label: Text('Buyer'),
+                    icon: Icon(Icons.storefront_outlined),
                   ),
                 ],
+                selected: {_role},
+                onSelectionChanged: _busy
+                    ? null
+                    : (selection) => setState(() => _role = selection.first),
               ),
-            ),
+              const SizedBox(height: KopraSpace.xl),
+              TextFormField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.name],
+                decoration: const InputDecoration(
+                  labelText: 'Full name',
+                  prefixIcon: Icon(Icons.person_outline),
+                ),
+                validator: validateName,
+              ),
+              const SizedBox(height: KopraSpace.lg),
+              TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.email_outlined),
+                ),
+                validator: validateEmail,
+              ),
+              const SizedBox(height: KopraSpace.lg),
+              TextFormField(
+                controller: _password,
+                obscureText: _hide,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(
+                  labelText: 'Password (at least 8 characters)',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    tooltip: _hide ? 'Show password' : 'Hide password',
+                    icon: Icon(
+                      _hide ? Icons.visibility : Icons.visibility_off,
+                    ),
+                    onPressed: () => setState(() => _hide = !_hide),
+                  ),
+                ),
+                validator: validatePassword,
+              ),
+              const SizedBox(height: KopraSpace.lg),
+              TextFormField(
+                controller: _confirm,
+                obscureText: _hide,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.newPassword],
+                onFieldSubmitted: (_) => _busy ? null : _submit(),
+                decoration: const InputDecoration(
+                  labelText: 'Confirm password',
+                  prefixIcon: Icon(Icons.lock_outline),
+                ),
+                validator: (v) => v != _password.text
+                    ? 'Passwords do not match.'
+                    : null,
+              ),
+              const SizedBox(height: KopraSpace.xl),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Sign up'),
+              ),
+            ],
           ),
         ),
       ),

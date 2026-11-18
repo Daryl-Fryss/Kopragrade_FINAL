@@ -1,6 +1,7 @@
 -- KopraGrade database schema (PostgreSQL 16 / 18)
 -- Schema name: kopragrade
--- Tables: users, copra_samples, copra_images, quality_classes, classification_results
+-- Tables: users, copra_samples, copra_images, quality_classes, classification_results,
+--         access_requests
 -- (There is NO recommendations table. The recommendation text is created by the
 --  FastAPI code from the grade, so nothing about it is stored in the database.)
 
@@ -49,11 +50,32 @@ CREATE TABLE IF NOT EXISTS kopragrade.classification_results (
     classified_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP   -- always saved in UTC by the API
 );
 
+-- Buyer access permissions. A buyer starts with NO access to any farmer's records.
+-- The buyer creates a row (status "pending"); only the farmer named in farmer_id may
+-- approve or reject it. Only status "approved" allows the buyer to see that farmer's
+-- copra samples, images and classification results. A farmer can revoke access at any
+-- time (status "revoked"). The row is reused when a buyer asks again.
+CREATE TABLE IF NOT EXISTS kopragrade.access_requests (
+    request_id   INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    farmer_id    INTEGER NOT NULL REFERENCES kopragrade.users(user_id) ON DELETE CASCADE,
+    buyer_id     INTEGER NOT NULL REFERENCES kopragrade.users(user_id) ON DELETE CASCADE,
+    status       VARCHAR(10) NOT NULL DEFAULT 'pending'
+                 CONSTRAINT chk_access_status
+                 CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')),
+    message      VARCHAR(255),
+    requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    responded_at TIMESTAMP,
+    CONSTRAINT uq_access_farmer_buyer UNIQUE (farmer_id, buyer_id),
+    CONSTRAINT chk_access_not_self CHECK (farmer_id <> buyer_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_samples_user  ON kopragrade.copra_samples(user_id);
 CREATE INDEX IF NOT EXISTS idx_images_sample ON kopragrade.copra_images(sample_id);
 CREATE INDEX IF NOT EXISTS idx_results_image ON kopragrade.classification_results(image_id);
 CREATE INDEX IF NOT EXISTS idx_results_class ON kopragrade.classification_results(quality_class_id);
 CREATE INDEX IF NOT EXISTS idx_results_time  ON kopragrade.classification_results(classified_at DESC);
+CREATE INDEX IF NOT EXISTS idx_access_farmer ON kopragrade.access_requests(farmer_id, status);
+CREATE INDEX IF NOT EXISTS idx_access_buyer  ON kopragrade.access_requests(buyer_id, status);
 
 -- Clean-up: the earlier version of this project had a "recommendations" table.
 -- It is removed on purpose. This line does nothing if the table never existed.

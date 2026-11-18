@@ -47,7 +47,7 @@ def test_failed_requests_are_written_to_the_error_log(client):
     assert any("GET /api/this-route-does-not-exist" in line and "\t404\t" in line for line in lines)
 
 
-def test_database_has_exactly_the_five_tables_and_no_recommendations(db):
+def test_database_has_exactly_the_six_tables_and_no_recommendations(db):
     rows = db("SELECT table_name FROM information_schema.tables WHERE table_schema = 'kopragrade'")
     assert {r["table_name"] for r in rows} == {
         "users",
@@ -55,6 +55,7 @@ def test_database_has_exactly_the_five_tables_and_no_recommendations(db):
         "copra_images",
         "quality_classes",
         "classification_results",
+        "access_requests",
     }
 
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
+import '../core/photo_cache.dart';
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
 import '../widgets/common.dart';
@@ -74,6 +75,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<void> logout() async {
     _api.token = null;
+    PhotoCache.clear(); // protected photos must not stay visible for the next user
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     state = const AuthState();

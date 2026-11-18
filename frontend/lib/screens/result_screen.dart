@@ -6,6 +6,7 @@ import '../core/api_client.dart';
 import '../core/theme.dart';
 import '../providers/providers.dart';
 import '../widgets/common.dart';
+import '../widgets/secure_photo.dart';
 
 /// Shows one grading: photo, grade, confidence and recommendation (GET /api/gradings/{id}).
 class ResultScreen extends ConsumerWidget {
@@ -23,142 +24,265 @@ class ResultScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Grading result')),
       body: SafeArea(
         child: async.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const LoadingState(label: 'Loading grading…'),
           error: (e, _) => Center(
             child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ErrorBanner(ApiException.from(e).message),
-                  const SizedBox(height: 16),
-                  OutlinedButton(
-                    onPressed: () => ref.invalidate(gradingProvider(gradingId)),
-                    child: const Text('Try again'),
-                  ),
-                ],
+              padding: const EdgeInsets.all(KopraSpace.xl),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ErrorBanner(ApiException.from(e).message),
+                    const SizedBox(height: KopraSpace.lg),
+                    OutlinedButton(
+                      onPressed: () =>
+                          ref.invalidate(gradingProvider(gradingId)),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           data: (g) {
             final color = gradeColor(g.grade);
-            return ResponsiveBody(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: NetworkPhoto(
-                      g.imageUrl,
-                      height: 260,
-                      width: double.infinity,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Center(child: GradeBadge(g.grade, large: true)),
-                  if (g.gradeDescription != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      (g.gradeDescription ?? ''),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  Text(
-                    'Classification confidence · ${g.confidence.toStringAsFixed(1)}%',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  LinearProgressIndicator(
-                    value: (g.confidence / 100).clamp(0.0, 1.0),
-                    minHeight: 10,
-                    color: color,
-                    backgroundColor: KopraPalette.leafTint,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  if (g.needsReview) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: KopraPalette.amberTint,
-                        borderRadius: BorderRadius.circular(8),
+            final photo = ClipRRect(
+              borderRadius: BorderRadius.circular(KopraRadius.lg),
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: SecurePhoto(
+                  g.imageUrl,
+                  width: double.infinity,
+                  height: double.infinity,
+                ),
+              ),
+            );
+
+            final details = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: KopraSpace.sm,
+                  runSpacing: KopraSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    GradeBadge(g.grade, large: true),
+                    if (g.needsReview)
+                      const StatusPill(
+                        label: 'Needs review',
+                        color: KopraPalette.amber,
+                        icon: Icons.warning_amber_rounded,
                       ),
-                      child: const Row(
+                  ],
+                ),
+                if (g.gradeDescription != null) ...[
+                  const SizedBox(height: KopraSpace.md),
+                  Text(
+                    g.gradeDescription ?? '',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+                const SizedBox(height: KopraSpace.xl),
+                SurfaceCard(
+                  color: KopraPalette.surfaceMuted,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Icon(
-                            Icons.warning_amber_rounded,
-                            color: KopraPalette.amber,
+                          Text(
+                            'Classification confidence',
+                            style: Theme.of(context).textTheme.titleSmall,
                           ),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Low confidence: this result needs review. Try a clearer photo.',
+                          const Spacer(),
+                          Text(
+                            '${g.confidence.toStringAsFixed(1)}%',
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  Padding(
-                    padding: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: KopraSpace.md),
+                      LinearProgressIndicator(
+                        value: (g.confidence / 100).clamp(0.0, 1.0),
+                        minHeight: 8,
+                        color: color,
+                        backgroundColor: KopraPalette.line,
+                        borderRadius: BorderRadius.circular(KopraRadius.sm),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: KopraSpace.lg),
+                SurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
+                          const Icon(
+                            Icons.tips_and_updates_outlined,
+                            size: 20,
+                            color: KopraPalette.leaf,
+                          ),
+                          const SizedBox(width: KopraSpace.sm),
                           Text(
                             'Recommendation',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          const SizedBox(height: 8),
+                        ],
+                      ),
+                      const SizedBox(height: KopraSpace.sm),
+                      Text(
+                        g.recommendation ?? 'No recommendation available.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: KopraSpace.lg),
+                SurfaceCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _MetaRow(
+                        icon: Icons.tag,
+                        label: 'Sample code',
+                        value: g.sampleCode,
+                      ),
+                      const Divider(height: 1),
+                      _MetaRow(
+                        icon: Icons.person_outline,
+                        label: g.isBuyerScan ? 'Scanned by' : 'Farmer',
+                        value: g.farmerName,
+                      ),
+                      if (g.isBuyerScan) ...[
+                        const Divider(height: 1),
+                        const _MetaRow(
+                          icon: Icons.visibility_off_outlined,
+                          label: 'Visibility',
+                          value: 'Only you',
+                        ),
+                      ],
+                      const Divider(height: 1),
+                      _MetaRow(
+                        icon: Icons.schedule,
+                        label: 'Graded on',
+                        value: DateFormat(
+                          'MMM d, y  h:mm a',
+                        ).format(g.classifiedAt),
+                      ),
+                    ],
+                  ),
+                ),
+                if (againLabel != null) ...[
+                  const SizedBox(height: KopraSpace.xl),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(againLabel ?? ''),
+                  ),
+                ],
+              ],
+            );
+
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 880;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    KopraSpace.xl,
+                    KopraSpace.lg,
+                    KopraSpace.xl,
+                    KopraSpace.xxl,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1060),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Text(
-                            g.recommendation ?? 'No recommendation available.',
+                            'Sample ${g.sampleCode}',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          const SizedBox(height: KopraSpace.xs),
+                          Text(
+                            'Result for this sample',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: KopraSpace.xl),
+                          if (wide)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 5, child: photo),
+                                const SizedBox(width: KopraSpace.xl),
+                                Expanded(flex: 6, child: details),
+                              ],
+                            )
+                          else ...[
+                            photo,
+                            const SizedBox(height: KopraSpace.xl),
+                            details,
+                          ],
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: const Icon(Icons.tag),
-                          title: const Text('Sample code'),
-                          subtitle: Text(g.sampleCode),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.person_outline),
-                          title: const Text('Farmer'),
-                          subtitle: Text(g.farmerName),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.schedule),
-                          title: const Text('Graded on'),
-                          subtitle: Text(
-                            DateFormat('MMM d, y  h:mm a')
-                                .format(g.classifiedAt),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (againLabel != null) ...[
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.refresh),
-                      label: Text((againLabel ?? '')),
-                    ),
-                  ],
-                ],
-              ),
+                );
+              },
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: KopraSpace.lg,
+        vertical: KopraSpace.md,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: KopraPalette.muted),
+          const SizedBox(width: KopraSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

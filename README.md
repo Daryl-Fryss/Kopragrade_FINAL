@@ -1,8 +1,11 @@
 # KopraGrade
 
-A farmer takes a photo of dried copra. The app grades it as **Well-Dried**, **Moderately Dried** or
-**Poorly Dried**, shows a **confidence score** and a **recommendation**, and keeps a history.
-Buyers can view the gradings (read-only).
+A farmer takes a photo of dried copra. The app first checks that the photo really contains
+copra, then grades it as **Well-Dried**, **Moderately Dried** or **Poorly Dried**, shows a
+**confidence score** and a **recommendation**, and keeps a history.
+
+**Farmer records are private by default.** A buyer sees no photos or grading results until the
+farmer approves an access request. Farmers can approve, reject and revoke buyers at any time.
 
 ```
 Flutter app (web / Android / iOS)
@@ -10,9 +13,11 @@ Flutter app (web / Android / iOS)
         v
 FastAPI  (ONE Python application, port 8000)
    |-- login, roles (farmer / buyer)
+   |-- access requests + permission checks on every record and photo
    |-- image check + preprocessing (Pillow + OpenCV)
-   |-- MobileNetV2 model (TensorFlow/Keras), runs INSIDE FastAPI
-   |-- saves photos to  uploaded_images/
+   |-- stage 1: copra-presence detector (is this copra at all?)
+   |-- stage 2: MobileNetV2 quality model (TensorFlow/Keras), inside FastAPI
+   |-- saves photos to  uploaded_images/  (served only through /api/images/)
    v
 PostgreSQL  (database kopragrade_db, schema kopragrade)
 ```
@@ -23,30 +28,31 @@ PostgreSQL  (database kopragrade_db, schema kopragrade)
 |---|---|
 | Frontend | Flutter (web + mobile), Dart 3, Riverpod 2.x (`flutter_riverpod`), Dio 5.8+, `image_picker`, `camera`, `shared_preferences` (login token), `intl` |
 | Backend | FastAPI, Python, Uvicorn, REST API, SQLAlchemy + asyncpg, JWT (PyJWT), bcrypt, UploadFile, python-dotenv, CORS middleware |
-| Database | PostgreSQL 16 / 18, schema `kopragrade`, 5 tables |
+| Database | PostgreSQL 16 / 18, schema `kopragrade`, 6 tables (including `access_requests`) |
 | Image processing | OpenCV + Pillow, on the server, photos in `uploaded_images/` |
-| Machine learning | TensorFlow/Keras, MobileNetV2 transfer learning, scikit-learn for evaluation, runs inside FastAPI |
+| Machine learning | TensorFlow/Keras, MobileNetV2 transfer learning + a copra-presence detector, scikit-learn for training/evaluation, runs inside FastAPI |
 | Tools | Git, GitHub, VS Code, pgAdmin, pip, Flutter SDK, Postman |
 
 ## Folders
 
 | Folder | What is inside |
 |---|---|
-| `database/` | `schema.sql` (the 5 tables) and `seed.sql` (the 3 quality classes) |
-| `backend/` | The FastAPI application (`app/`), tests (`tests/`), `requirements.txt`, `.env.example`, `model/` (the trained model goes here) |
-| `training/` | `train_model.py` (real training), `make_demo_model.py` (fake model for testing), `model_def.py` |
+| `database/` | `schema.sql` (the 6 tables) and `seed.sql` (the 3 quality classes) |
+| `backend/` | The FastAPI application (`app/`), tests (`tests/`), `requirements.txt`, `.env.example`, `model/` (the grade model and `copra_detector.json` go here) |
+| `training/` | `train_model.py` (quality model), `train_copra_detector.py` (copra detector), `download_coco_negatives.py` (sample non-copra photos), `make_demo_model.py`, `model_def.py` |
 | `frontend/` | The Flutter app |
 | `uploaded_images/` | Copra photos saved by the API |
 
 ## What was tested, and what was not
 
-- **Tested for real:** the database setup on PostgreSQL 16, all API endpoints (35 automated tests),
-  login/roles/JWT, photo upload and saving, rollback when something fails, the Keras model loading and
-  predicting inside FastAPI, and the training script (on a tiny fake dataset, to prove it runs).
+- **Tested for real:** the database setup on PostgreSQL 16, the API endpoints (automated tests for grading,
+  privacy/access requests, login/roles/JWT), photo upload and saving, rollback when something fails, the Keras
+  model loading and predicting inside FastAPI, the copra detector gate, and the training scripts.
   Python 3.12, TensorFlow 2.21 (Keras 3), FastAPI, SQLAlchemy 2.1.
-- **Not tested:** the **Flutter app** (Flutter could not be installed where this was built), and PostgreSQL **18**
-  (16 was used). Expect to possibly fix a small thing on your first `flutter run`. If you see an error,
-  copy the whole message and ask for help.
+- **Flutter app:** `flutter analyze` reports no issues and the automated widget tests pass. The screens were not
+  run on a physical phone or a real browser here, so expect to possibly fix a small thing on your first
+  `flutter run`. If you see an error, copy the whole message and ask for help.
+- **Not tested:** PostgreSQL **18** (16 was used).
 - **Not a trained model yet.** Until you train with your own copra photos, any model here is a demo and its
   answers are **not real**.
 
@@ -105,7 +111,7 @@ Still in `backend` with `(.venv)` active:
 python -m app.db_setup
 ```
 It prints `Database ready. Quality classes: Well-Dried, Moderately Dried, Poorly Dried`.
-It creates the database, the schema `kopragrade` and the 5 tables. It is safe to run again.
+It creates the database, the schema `kopragrade` and the 6 tables. It is safe to run again.
 In **pgAdmin** you can look: `kopragrade_db > Schemas > kopragrade > Tables`.
 
 ## Step 3: Get a model
@@ -138,8 +144,27 @@ cd ..\backend
 At the end it prints a confusion matrix and a report (scikit-learn). Mistaking Well-Dried for Poorly Dried
 (or the reverse) is the worst mistake, so check those cells. It saves the model into `backend/model/`.
 
-> Without a model file the API still starts. Login and history work, but grading answers
+**C) Train the copra detector (needed before the app will grade).** The detector answers the earlier
+question *"is this a photo of copra at all?"* so unrelated objects are rejected instead of being given a
+fake drying grade. It reuses the feature layer of the grade model, so train the grade model first.
+```
+cd ..\training
+python download_coco_negatives.py
+python train_copra_detector.py
+cd ..\backend
+```
+The first script downloads a balanced sample of unrelated COCO photos (people, animals, vehicles, food,
+streets...) to `%TEMP%\kopra_coco\negatives` (about 240 MB of annotations + ~1,000 photos, once).
+You can also point `--negatives` at any folder of non-copra JPG/PNG photos. The second script prints
+positive recall (real copra accepted) and negative rejection (unrelated photos refused), and saves
+`backend/model/copra_detector.json`. Restart the API afterwards.
+
+> Without a grade model the API still starts. Login, access requests and history work, but grading answers
 > "The grading model is not available" and `/api/health` explains why.
+>
+> Without `copra_detector.json` the API refuses to grade with a 503 by default, because a grade without
+> copra detection would be a guess. For development only you may set `COPRA_DETECTION_REQUIRED=false`;
+> never leave that on for real use.
 
 ## Step 4: Start the API
 
@@ -147,8 +172,14 @@ In `backend`:
 ```
 uvicorn app.main:app --reload
 ```
+The `app` package only exists inside `backend`, so running that exact command from the repository root fails
+with `ModuleNotFoundError: No module named 'app'`. From the root, use one of these instead:
+```
+uvicorn app.main:app --reload --app-dir backend
+start_backend_dev.bat
+```
 Look for `KopraGrade API is ready`. Then open in your browser:
-- http://localhost:8000/api/health shows `"status":"ok"` and `"model_loaded":true`
+- http://localhost:8000/api/health shows `"status":"ok"`, `"model_loaded":true` and `"copra_detector_loaded":true`
 - http://localhost:8000/docs is a page where you can try every endpoint
 
 Leave this terminal running. (Stop with `Ctrl + C`.)
@@ -183,12 +214,19 @@ flutter run -d chrome
    **"You are registered!"** and goes back to the sign-in screen, where you log in with the new
    email and password.
 2. On the **Grade** tab choose a photo (JPG or PNG, max 5 MB) and press **Grade this copra**.
+   The app shows *Checking image for copra...* and then *Grading quality...*. A photo without copra
+   is refused with **"Copra Not Detected!"** and is not saved.
 3. You see the grade, confidence and recommendation. The **History** tab lists your gradings.
-4. Create a **Buyer** account (use another email). Buyers see everyone's gradings but cannot grade.
+4. Create a **Buyer** account (use another email). Buyers have **no access** to anybody's records at
+   first. On the **Farmers** tab the buyer sends an access request.
+5. Log back in as the farmer, open **Access**, and approve or reject the request. Once approved, the
+   buyer sees that farmer's gradings and photos under **Gradings → Farmers**. Revoking works immediately.
+6. A buyer can also grade copra from the **Scan** tab. Those scans belong to the buyer, are listed under
+   **Gradings → My samples**, and are private: no other buyer and no farmer can open them.
 
 ## Scan Copra (phones) and Upload Photo (everywhere)
 
-The **Grade** tab changes with the device:
+The **Grade** tab changes with the device (buyers have the same screen on their **Scan** tab):
 
 | Device | Buttons |
 |---|---|
@@ -199,9 +237,9 @@ The **Grade** tab changes with the device:
 **one** photo and sends it to the same `POST /api/classification/predict` as Upload Photo, so the same model, the same
 `LOW_CONFIDENCE_THRESHOLD` / `REJECT_BELOW_CONFIDENCE` rules and the same history are used. The **Capture** button is
 always there if automatic capture does not trigger. The "hold steady" check only decides *when* to take the photo; it
-does not grade anything. A photo the backend rejects ("No copra detected") saves nothing, and the scanner waits for the
-camera to move before trying again. Only one request runs at a time, and the camera is released when you leave the
-screen, put the app in the background or open a result.
+does not grade anything. A photo the backend rejects (**"Copra Not Detected!"**) saves nothing, and the scanner
+waits for the camera to move before trying again. Only one request runs at a time, and the camera is released when you
+leave the screen, put the app in the background or open a result.
 
 Notes: on the **web** the camera only works on `https://` or `localhost`, and browsers cannot stream frames here, so
 you use the Capture button. Automatic capture needs the Android/iPhone app.
@@ -228,12 +266,22 @@ Send `Authorization: Bearer <token>` on everything except register, login and he
 |---|---|---|---|
 | POST | `/api/auth/register` | anyone | `name, email, password (8+), role (farmer/buyer)` -> 201 + user |
 | POST | `/api/auth/login` | anyone | `email, password` -> `token` + user |
-| POST | `/api/classification/predict` | **farmer only** | multipart field `image` (JPG/PNG, max 5 MB) -> 201 + grading |
-| GET | `/api/gradings/{id}` | farmer (own) / buyer (any) | one grading |
-| GET | `/api/history` | farmer (own) / buyer (all) | list; filters `grade`, `from`, `to` (YYYY-MM-DD), `limit`, `offset` |
+| POST | `/api/classification/predict` | **farmer / buyer** | multipart field `image` (JPG/PNG, max 5 MB) -> copra detection then 201 + grading |
+| GET | `/api/gradings/{id}` | owner / **approved** buyer | one grading |
+| GET | `/api/history` | owner / **approved** buyer | list; filters `grade`, `from`, `to` (YYYY-MM-DD), `limit`, `offset`; buyers also use `scope=own` (private scans) or `scope=farmers` (shared records) |
+| GET | `/api/access/farmers?q=` | buyer | farmer directory (names only, never records) |
+| POST | `/api/access/requests` | buyer | `farmer_id, message?` -> 201 + pending request |
+| GET | `/api/access/requests` | buyer | the buyer's own outgoing requests |
+| GET | `/api/access/incoming` | farmer | requests addressed to this farmer |
+| GET | `/api/access/buyers` | farmer | buyers who currently have approved access |
+| POST | `/api/access/requests/{id}/respond` | farmer (owner) | `action: approve` or `reject` |
+| POST | `/api/access/requests/{id}/revoke` | farmer (owner) | revoke an approved buyer immediately |
+| DELETE | `/api/access/buyers/{buyerId}` | farmer (owner) | the same revocation, by buyer id |
+| GET | `/api/access/summary` | logged in | pending/approved counters for the app badge |
+| GET | `/api/images/{filename}` | owner / **approved** buyer | one protected photo (otherwise 404) |
 | GET | `/api/users/me` | logged in | current profile |
 | PUT | `/api/users/me` | logged in | update `name`, `contact` |
-| GET | `/api/health` | anyone | server and model check |
+| GET | `/api/health` | anyone | server, model and detector check |
 | GET | `/` | anyone | a small start page, so opening the server address is not a 404 (HTML) |
 | GET | `/api` | anyone | the list of the API addresses above |
 | GET | `/health`, `/healthz` | anyone | the same answer as `/api/health` (the names health checkers use) |
@@ -242,9 +290,10 @@ Everything is JSON except the photo upload and the start page at `/`.
 Two more addresses are only there so no tool logs a 404: `/favicon.ico` (the icon the browser
 asks for) and `/v1/models`, which answers an empty model list because this server is not an LLM.
 
-Status codes: 400 invalid input, 401 not logged in, 403 wrong role or someone else's grading, 404 not found,
-409 email already used, 413 image too large, 415 not a real JPG/PNG, 422 unreadable image,
-503 model not available (nothing is saved).
+Status codes: 400 invalid input, 401 not logged in, 403 wrong role or no approved access, 404 not found
+(also used for a photo you may not see), 409 duplicate/answered access request or email already used,
+413 image too large, 415 not a real JPG/PNG, 422 unreadable image or **no copra detected**,
+503 grading model or copra detector not available (nothing is saved).
 
 **Testing with Postman:** 1) POST `/api/auth/login` with a JSON body and copy the `token`.
 2) For the next requests open the **Authorization** tab, choose **Bearer Token**, paste it.
@@ -255,28 +304,40 @@ Status codes: 400 invalid input, 401 not logged in, 403 wrong role or someone el
 1. The farmer picks a photo. The app checks type, size and the file header.
 2. `POST /api/classification/predict`: FastAPI checks the token and the **farmer** role, and checks the file again.
 3. **Preprocessing:** Pillow opens the photo, fixes phone rotation and converts to RGB; OpenCV resizes to 224 x 224.
-4. **MobileNetV2 inference** (inside FastAPI) gives a probability for each class.
-5. The best class is the **quality classification**; its probability (0-100) is the **confidence score**.
+4. **Stage 1 — copra detection:** the model's MobileNetV2 feature layer feeds a small detector trained on real
+   copra photos and unrelated COCO photos. If the photo is not copra, the API stops here with 422 and saves nothing.
+   The farmer sees: *"Copra Not Detected! The uploaded image does not appear to contain copra. Please upload a
+   clear image of dried copra and try again."*
+5. **Stage 2 — quality:** only after detection succeeds, the MobileNetV2 quality head gives a probability for
+   each drying class. The best class is the **quality classification**; its probability (0-100) is the
+   **confidence score**. A "Not Copra" output or a score below `REJECT_BELOW_CONFIDENCE` is rejected too.
 6. In **one transaction** the API saves `copra_samples` (code like `COPRA-2026-001`), `copra_images`
    (the path `uploaded_images/<random>.jpg`) and `classification_results`. If anything fails, nothing is saved
    and the photo is deleted.
 7. The app opens the result screen. Confidence under 70 is flagged **"needs review"**.
+8. Farmers see their own records. A buyer sees their own private scans plus a farmer's records only while
+   that farmer has an approved access request. Every history query, grading detail and photo download repeats
+   this permission check on the server.
 
 The **recommendation** text is made by the API from the grade each time. It is **not stored in the database**.
 
 ## Database
 
-Schema `kopragrade` with exactly 5 tables: `users`, `copra_samples`, `copra_images`, `quality_classes`,
-`classification_results`. The `password` column stores a **bcrypt hash**, never the real password.
-The SQL is in `database/schema.sql`.
+Schema `kopragrade` with exactly 6 tables: `users`, `copra_samples`, `copra_images`, `quality_classes`,
+`classification_results`, `access_requests`. The `password` column stores a **bcrypt hash**, never the real
+password. `access_requests` has one row per farmer/buyer pair with status `pending`, `approved`, `rejected` or
+`revoked`; only `approved` grants access. The SQL is in `database/schema.sql`.
 
 ## Settings you may want to change (`backend/.env`)
 
 | Setting | Meaning |
 |---|---|
 | `LOW_CONFIDENCE_THRESHOLD` | Below this confidence (0-100) a result is flagged "needs review" (default 70) |
-| `REJECT_BELOW_CONFIDENCE` | Below this confidence (0-100) the photo is rejected with "No copra detected" and nothing is saved (default 50, 0 = off) |
+| `REJECT_BELOW_CONFIDENCE` | Below this confidence (0-100) the photo is rejected with the "Copra Not Detected!" message and nothing is saved (default 50, 0 = off) |
 | `MAX_UPLOAD_MB` | Largest photo accepted (default 5; the Flutter app uses the same 5 MB in `lib/core/config.dart`) |
+| `COPRA_DETECTOR_PATH` | Detector file (default `model/copra_detector.json`) |
+| `COPRA_DETECTION_REQUIRED` | `true` = refuse to grade when the detector is missing (default, recommended). `false` = development only |
+| `COPRA_DETECT_THRESHOLD` | Optional probability override (0-1). Empty/0 uses the threshold stored in the detector file |
 | `CORS_ORIGINS` | `*` while developing. For a real website list its address, for example `https://myapp.example.com` |
 | `JWT_EXPIRE_MINUTES` | How long a login lasts (default 1440 = 1 day) |
 | `APP_TIMEZONE` | Used for the history date filter (default `Asia/Manila`) |
@@ -289,9 +350,11 @@ The SQL is in `database/schema.sql`.
 | `wrong PostgreSQL user or password` | Fix the password in `DATABASE_URL`. |
 | `cannot reach PostgreSQL` | PostgreSQL is not running, or the port in `DATABASE_URL` is wrong (default 5432). |
 | `pip install` fails on tensorflow | Check `python --version` is 3.12 (or 3.11) and 64-bit. |
-| `The grading model is not available` | Do Step 3, then restart the API. Check `/api/health`. |
+| `The grading model is not available` | Do Step 3A/3B, then restart the API. Check `/api/health`. |
+| `Copra detection is not available right now` | Train the detector (Step 3C) so `backend/model/copra_detector.json` exists, then restart. For development only, set `COPRA_DETECTION_REQUIRED=false`. |
+| A valid copra photo is rejected | Retrain the detector with more of your own photos (`--negatives` can include any non-copra pictures) and check the printed positive recall. You can also lower `COPRA_DETECT_THRESHOLD` slightly. |
 | Flutter: "Cannot reach the server" | Is `uvicorn` running? Android emulator must use `10.0.2.2`; a phone needs your PC IP (Step 5). |
-| Photos do not show in the app | Open the `image_url` from the result in a browser (`http://localhost:8000/images/<file>`) to check the API serves it. |
+| Photos do not show in the app | Photos are private now; `/api/images/<file>` needs the owner's or an approved buyer's token. Check the app, `/docs`, or `/api/health` instead of opening the URL directly. |
 | Everything is graded with low confidence | You are using the demo model. Train a real one (Step 3B). |
 | A `404` (or any error) keeps appearing in the terminal | Open `logs/errors.log` (project folder): every failed request is written there with the address, who asked for it and when. |
 | TensorFlow warnings fill the terminal on start-up | They are switched off on purpose in `backend/app/services/classifier.py` (`TF_CPP_MIN_LOG_LEVEL`, `TF_ENABLE_ONEDNN_OPTS`); only real errors are printed. |
@@ -300,7 +363,14 @@ The SQL is in `database/schema.sql`.
 
 - **Class descriptions** (`database/seed.sql`) and **recommendation wording**
   (`backend/app/services/grading_rules.py`) are drafts. Have someone who knows copra grading check them.
-- **Buyers can view every farmer's gradings** (read-only). Change it in `backend/app/routers/history.py` and
-  `gradings.py` if your rules differ.
-- **Photo addresses are public but unguessable** (random file names), so the app can display them.
+- **Farmer records are private by default.** A buyer must request access and the farmer must approve it; the
+  permission checks live in `backend/app/services/access_control.py` and are used by history, grading details
+  and photos. Change the rules there if your cooperative needs a different policy.
+- **A buyer's own scans are private to that buyer.** Ownership is checked before the role, so a buyer's
+  samples never appear to farmers or other buyers. Buyers get two separate history lists
+  (`scope=own` and `scope=farmers`) so private scans never mix with shared farmer records.
+- **Photos are never public.** `/api/images/{filename}` requires a token and checks the same permission; an
+  unauthorized caller gets 404 so the endpoint does not reveal that a photo exists.
+- **The copra detector is a gate, not a grade.** It only decides whether quality grading may run. A missing
+  detector gives 503 by default instead of guessing a drying class.
 - The `users` table has extra columns (`name`, `email`, `role`, `contact`) needed for login and profiles.

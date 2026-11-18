@@ -34,6 +34,15 @@ def _path(name: str, default: str) -> Path:
     return (path if path.is_absolute() else BACKEND_DIR / path).resolve()
 
 
+def _boolean(name: str, default: str) -> bool:
+    raw = os.environ.get(name, default).strip().lower() or default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise RuntimeError(f"Setting {name} must be true or false, but it is: {raw!r}")
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
@@ -47,6 +56,9 @@ class Settings:
     app_timezone: str
     model_path: Path
     class_names_path: Path
+    copra_detector_path: Path
+    copra_detection_required: bool
+    copra_detect_threshold: float | None
 
 
 def load_settings() -> Settings:
@@ -78,7 +90,14 @@ def load_settings() -> Settings:
         app_timezone=timezone_name,
         model_path=_path("MODEL_PATH", "model/kopragrade_model.keras"),
         class_names_path=_path("CLASS_NAMES_PATH", "model/class_names.json"),
+        copra_detector_path=_path("COPRA_DETECTOR_PATH", "model/copra_detector.json"),
+        copra_detection_required=_boolean("COPRA_DETECTION_REQUIRED", "true"),
+        copra_detect_threshold=(
+            _number("COPRA_DETECT_THRESHOLD", "0", float) or None
+        ),
     )
+    if settings.copra_detect_threshold is not None and not (0.0 < settings.copra_detect_threshold < 1.0):
+        raise RuntimeError("COPRA_DETECT_THRESHOLD must be between 0 and 1 (or empty to use the trained value).")
     settings.images_dir.mkdir(parents=True, exist_ok=True)
     return settings
 

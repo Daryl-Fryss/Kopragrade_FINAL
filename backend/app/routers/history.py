@@ -1,12 +1,15 @@
-"""GET /api/history?grade=&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=&offset=
+"""GET /api/history?scope=&grade=&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=&offset=
 
-Farmers get their own gradings; buyers get everyone's (read-only).
+Farmers get their own gradings. Buyers get their own scans ("own") or the gradings of
+farmers who approved their access request ("farmers"). The buyer screens use the two
+scopes as separate lists so a buyer's private scans never mix with shared farmer records.
+Without a scope, a buyer gets both together (kept for compatibility with older clients).
 """
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
@@ -15,6 +18,7 @@ from ..database import get_db
 from ..deps import CurrentUser, get_current_user
 from ..models import ClassificationResult, CopraSample, QualityClass
 from ..schemas import HistoryResponse
+from ..services.access_control import approved_farmer_ids
 from ..services.grading_queries import count_select, grading_select, to_grading
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -49,6 +53,7 @@ def _day_start_utc(day: date) -> datetime:
 
 @router.get("", response_model=HistoryResponse)
 async def history(
+    scope: str | None = Query(None),
     grade: str | None = Query(None),
     date_from: str | None = Query(None, alias="from"),
     date_to: str | None = Query(None, alias="to"),
@@ -58,9 +63,28 @@ async def history(
     db: AsyncSession = Depends(get_db),
 ):
     conditions = []
+    scope = scope.lower() if scope is not None else None
+    if scope not in (None, "own", "farmers"):
+        raise HTTPException(400, 'scope must be "own" or "farmers".')
 
     if user.role == "farmer":
+        if scope == "farmers":
+            raise HTTPException(400, "scope=farmers is only available to buyers.")
         conditions.append(CopraSample.user_id == user.id)
+    elif scope == "own":
+        # A buyer's private scans: only records owned by this buyer.
+        conditions.append(CopraSample.user_id == user.id)
+    elif scope == "farmers":
+        # Shared records: restricted at the database level to approved farmers.
+        conditions.append(CopraSample.user_id.in_(approved_farmer_ids(user.id)))
+    else:
+        # Both, but never another buyer's private scans.
+        conditions.append(
+            or_(
+                CopraSample.user_id == user.id,
+                CopraSample.user_id.in_(approved_farmer_ids(user.id)),
+            )
+        )
     if grade is not None:
         if grade not in GRADES:
             raise HTTPException(400, f"grade must be one of: {', '.join(GRADES)}.")

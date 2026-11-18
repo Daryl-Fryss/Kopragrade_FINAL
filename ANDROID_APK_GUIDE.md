@@ -54,7 +54,7 @@ netsh advfirewall firewall add rule name="KopraGrade API" dir=in action=allow pr
 ```
 Your Wi-Fi must be set to a **Private** network in Windows.
 
-**Test before building:** on the phone browser (same Wi-Fi) open `http://192.168.1.10:8000/api/health`.
+**Test before building:** on the phone browser (same Wi-Fi) open `http://192.168.43.30:8000/api/health`.
 You must see `"status":"ok"`. If not, the app will not connect either; fix this first (see section 9).
 
 ## 4. Where the API address is set
@@ -69,9 +69,9 @@ You must see `"status":"ok"`. If not, the app will not connect either; fix this 
 In the project folder (the one containing `build_apk.bat`):
 
 ```
-build_apk.bat http://10.135.174.74:8000
+build_apk.bat http://192.168.43.30:8000
 ```
-(Replace with your own IP. Mac/Linux: `./build_apk.sh http://10.135.174.74`.)
+(Replace with your own IP. Mac/Linux: `./build_apk.sh http://192.168.43.30`.)
 
 What it does: creates the Android folder once (`flutter create --platforms=android --org com.kopragrade --project-name kopragrade .`),
 adds internet permission + `usesCleartextTraffic` for `http://` + the name "KopraGrade" to `AndroidManifest.xml`,
@@ -128,7 +128,8 @@ your computer must still be on.
 - [ ] Grade tab > **Scan Copra** > allow the camera > hold over copra > a result opens > **Scan Again** works
 - [ ] History tab lists the grading and the photo thumbnail shows
 - [ ] Profile: change name, save
-- [ ] Register a **Buyer** account: sees all gradings, cannot grade
+- [ ] Register a **Buyer** account: sees no gradings at first, can scan their own copra, and those scans stay private
+      under Gradings > My samples
 - [ ] Log out and log in again
 
 ## 9. If something fails

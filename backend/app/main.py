@@ -9,14 +9,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from .config import settings
 from .database import engine
 from .errors import install_error_handlers
 from .paths import PROJECT_DIR
-from .routers import auth, classification, gradings, history, users
+from .routers import access, auth, classification, gradings, history, images, users
 from .services.classifier import CopraClassifier
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
@@ -38,7 +37,12 @@ async def lifespan(app: FastAPI):
         raise
 
     # 2. load the trained model once (the API still starts if the model files are missing)
-    classifier = CopraClassifier(settings.model_path, settings.class_names_path)
+    classifier = CopraClassifier(
+        settings.model_path,
+        settings.class_names_path,
+        detector_path=settings.copra_detector_path,
+        detector_threshold=settings.copra_detect_threshold,
+    )
     await asyncio.to_thread(classifier.load)
     app.state.classifier = classifier
 
@@ -58,22 +62,30 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 install_error_handlers(app)
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(access.router)
 app.include_router(classification.router)
 app.include_router(gradings.router)
 app.include_router(history.router)
+app.include_router(images.router)
 
 
 @app.get("/api/health", tags=["health"])
 async def health(request: Request):
     classifier: CopraClassifier = request.app.state.classifier
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "model_loaded": classifier.loaded,
+        "copra_detector_loaded": classifier.detector_loaded,
+        "model_error": classifier.error,
+        "detector_error": classifier.detector_error,
+    }
 
 
 @app.get("/health", include_in_schema=False)
@@ -94,12 +106,18 @@ async def api_index():
         "endpoints": [
             {"method": "POST", "path": "/api/auth/register", "who": "anyone", "purpose": "create an account"},
             {"method": "POST", "path": "/api/auth/login", "who": "anyone", "purpose": "get a token"},
-            {"method": "POST", "path": "/api/classification/predict", "who": "farmer", "purpose": "grade a photo"},
-            {"method": "GET", "path": "/api/gradings/{id}", "who": "farmer (own) / buyer (any)", "purpose": "one grading"},
-            {"method": "GET", "path": "/api/history", "who": "farmer (own) / buyer (all)", "purpose": "grading list"},
+            {"method": "POST", "path": "/api/classification/predict", "who": "farmer / buyer", "purpose": "detect copra and grade a photo"},
+            {"method": "GET", "path": "/api/gradings/{id}", "who": "owner / approved buyer", "purpose": "one grading"},
+            {"method": "GET", "path": "/api/history", "who": "owner / approved buyer", "purpose": "grading list (buyers: scope=own or farmers)"},
+            {"method": "GET", "path": "/api/access/farmers", "who": "buyer", "purpose": "find a farmer to request access from"},
+            {"method": "POST", "path": "/api/access/requests", "who": "buyer", "purpose": "request a farmer's records"},
+            {"method": "GET", "path": "/api/access/incoming", "who": "farmer", "purpose": "access requests awaiting a decision"},
+            {"method": "POST", "path": "/api/access/requests/{id}/respond", "who": "farmer", "purpose": "approve or reject a request"},
+            {"method": "POST", "path": "/api/access/requests/{id}/revoke", "who": "farmer", "purpose": "revoke an approved buyer"},
+            {"method": "GET", "path": "/api/images/{filename}", "who": "owner / approved buyer", "purpose": "one protected photo"},
             {"method": "GET", "path": "/api/users/me", "who": "logged in", "purpose": "current profile"},
             {"method": "PUT", "path": "/api/users/me", "who": "logged in", "purpose": "update profile"},
-            {"method": "GET", "path": "/api/health", "who": "anyone", "purpose": "server and model check"},
+            {"method": "GET", "path": "/api/health", "who": "anyone", "purpose": "server, model and detector check"},
         ],
     }
 
@@ -159,8 +177,12 @@ HOME_PAGE = """<!DOCTYPE html>
 async def home(request: Request):
     """Opening the server address in a browser gives this page instead of a 404."""
     classifier: CopraClassifier = request.app.state.classifier
-    if classifier.loaded:
-        status_class, status_text = "ok", "The grading model is loaded and ready."
+    if classifier.loaded and classifier.detector_loaded:
+        status_class, status_text = "ok", "The grading model and copra detector are loaded and ready."
+    elif classifier.loaded:
+        status_class, status_text = "warn", "The grading model is ready, but copra detection is not: " + (
+            classifier.detector_error or ""
+        )
     else:
         status_class, status_text = "warn", "The grading model is not available: " + (classifier.error or "")
     return HTMLResponse(
@@ -176,5 +198,5 @@ async def openai_style_model_list():
     return {"object": "list", "data": []}
 
 
-# Uploaded copra photos (random file names, so the addresses cannot be guessed).
-app.mount("/images", StaticFiles(directory=str(settings.images_dir)), name="images")
+# Uploaded photos are NOT mounted as public static files on purpose. They are served by
+# /api/images/{filename} (routers/images.py), which checks the logged-in user's permission.

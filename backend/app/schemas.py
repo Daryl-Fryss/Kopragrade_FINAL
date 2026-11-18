@@ -1,6 +1,7 @@
 """Request and response shapes (Pydantic)."""
 import re
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -88,6 +89,32 @@ class ProfileIn(BaseModel):
         return v or None
 
 
+class AccessRequestIn(BaseModel):
+    farmer_id: int
+    message: str | None = None
+
+    @field_validator("farmer_id")
+    @classmethod
+    def _farmer_id(cls, v: int) -> int:
+        if not 1 <= v <= 2147483647:
+            raise ValueError("Please choose a valid farmer.")
+        return v
+
+    @field_validator("message")
+    @classmethod
+    def _message(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if len(v) > 255:
+            raise ValueError("The message must be at most 255 characters.")
+        return v or None
+
+
+class AccessDecisionIn(BaseModel):
+    action: Literal["approve", "reject"]
+
+
 # ---------- responses ----------
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -126,6 +153,7 @@ class GradingOut(BaseModel):
     classified_at: datetime
     recommendation: str  # created from the grade by the API; not stored in the database
     farmer: FarmerOut
+    owner_role: str  # "farmer" for a farmer's sample, "buyer" for a buyer's own scan
 
 
 class GradingResponse(BaseModel):
@@ -137,3 +165,49 @@ class HistoryResponse(BaseModel):
     limit: int
     offset: int
     items: list[GradingOut]
+
+
+class AccessPartyOut(BaseModel):
+    user_id: int
+    name: str
+    email: str | None = None
+    contact: str | None = None
+
+
+class AccessRequestOut(BaseModel):
+    request_id: int
+    status: str
+    message: str | None = None
+    requested_at: datetime
+    responded_at: datetime | None = None
+    farmer: AccessPartyOut
+    buyer: AccessPartyOut
+
+
+class AccessRequestResponse(BaseModel):
+    request: AccessRequestOut
+
+
+class AccessListResponse(BaseModel):
+    total: int
+    items: list[AccessRequestOut]
+
+
+class FarmerDirectoryItem(BaseModel):
+    user_id: int
+    name: str
+    request_id: int | None = None
+    request_status: str | None = None
+    requested_at: datetime | None = None
+
+
+class FarmerDirectoryResponse(BaseModel):
+    total: int
+    items: list[FarmerDirectoryItem]
+
+
+class AccessSummaryOut(BaseModel):
+    pending_incoming: int = 0
+    approved_buyers: int = 0
+    pending_outgoing: int = 0
+    approved_farmers: int = 0

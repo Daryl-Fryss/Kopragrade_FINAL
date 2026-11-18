@@ -27,6 +27,7 @@ def grading_select() -> Select:
             CopraSample.date_collected,
             CopraSample.user_id.label("farmer_id"),
             User.name.label("farmer_name"),
+            User.role.label("owner_role"),
             CopraImage.image_path,
             QualityClass.class_name.label("grade"),
             QualityClass.description.label("grade_description"),
@@ -46,7 +47,8 @@ def to_grading(row) -> dict:
         "id": row.id,
         "sample_code": row.sample_code,
         "date_collected": row.date_collected,
-        "image_url": "/images/" + PurePosixPath(row.image_path).name,
+        # Authenticated endpoint: it checks the caller's farmer/buyer permission.
+        "image_url": "/api/images/" + PurePosixPath(row.image_path).name,
         "grade": row.grade,
         "grade_description": row.grade_description,
         "confidence_score": confidence,
@@ -54,7 +56,10 @@ def to_grading(row) -> dict:
         # stored as UTC without a time zone -> mark it as UTC so the app converts it correctly
         "classified_at": row.classified_at.replace(tzinfo=timezone.utc),
         "recommendation": build_recommendation(row.grade, confidence),
+        # "farmer" is kept as the record owner for API compatibility; owner_role tells the
+        # app whether this is a farmer's sample or a buyer's own scan.
         "farmer": {"user_id": row.farmer_id, "name": row.farmer_name},
+        "owner_role": row.owner_role,
     }
 
 

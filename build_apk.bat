@@ -1,9 +1,9 @@
 @echo off
-REM Usage:  build_apk.bat http://10.135.174.74:8000
+REM Usage:  build_apk.bat http://192.168.43.30:8000
 if "%~1"=="" (
   echo.
   echo Please give the API address, for example:
-  echo    build_apk.bat http://10.135.174.74:8000
+  echo build_apk.bat http://192.168.43.30:8000
   exit /b 1
 )
 set "API_URL=%~1"

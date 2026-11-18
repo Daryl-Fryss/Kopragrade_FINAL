@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../core/theme.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
+import '../widgets/auth_shell.dart';
 import '../widgets/common.dart';
 import 'register_screen.dart';
 
@@ -47,83 +49,99 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: ResponsiveBody(
-          maxWidth: 420,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AuthShell(
+      child: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Welcome back',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: KopraSpace.sm),
+              Text(
+                'Sign in to manage your copra samples and shared gradings.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: KopraPalette.muted,
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: KopraSpace.lg),
+                ErrorBanner(_error ?? ''),
+              ],
+              const SizedBox(height: KopraSpace.xl),
+              TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.email_outlined),
+                ),
+                validator: validateEmail,
+              ),
+              const SizedBox(height: KopraSpace.lg),
+              TextFormField(
+                controller: _password,
+                obscureText: _hide,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                onFieldSubmitted: (_) => _busy ? null : _submit(),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    tooltip: _hide ? 'Show password' : 'Hide password',
+                    icon: Icon(_hide ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _hide = !_hide),
+                  ),
+                ),
+                validator: (v) => (v == null || v.isEmpty)
+                    ? 'Please enter your password.'
+                    : null,
+              ),
+              const SizedBox(height: KopraSpace.xl),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Sign in'),
+              ),
+              const SizedBox(height: KopraSpace.xl),
+              Row(
                 children: [
-                  const BrandHeader(),
-                  const SectionHeading(
-                    'Welcome back',
-                    subtitle: 'Sign in to your account.',
-                  ),
-                  if (_error != null) ...[
-                    ErrorBanner((_error ?? '')),
-                    const SizedBox(height: 16),
-                  ],
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KopraSpace.md,
                     ),
-                    validator: validateEmail,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: _hide,
-                    autofillHints: const [AutofillHints.password],
-                    onFieldSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        tooltip: _hide ? 'Show password' : 'Hide password',
-                        icon: Icon(
-                          _hide ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () => setState(() => _hide = !_hide),
-                      ),
+                    child: Text(
+                      'New to KopraGrade?',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    validator: (v) => (v == null || v.isEmpty)
-                        ? 'Please enter your password.'
-                        : null,
                   ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Sign in'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const RegisterScreen(),
-                            ),
-                          ),
-                    child: const Text('Create an account'),
-                  ),
+                  const Expanded(child: Divider()),
                 ],
               ),
-            ),
+              const SizedBox(height: KopraSpace.lg),
+              OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const RegisterScreen(),
+                        ),
+                      ),
+                child: const Text('Create an account'),
+              ),
+            ],
           ),
         ),
       ),

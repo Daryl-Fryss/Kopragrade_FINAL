@@ -450,33 +450,57 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     return ColoredBox(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: ResponsiveBody(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.no_photography_outlined,
-                size: 64,
-                color: Theme.of(context).colorScheme.outline,
+        maxWidth: 520,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(KopraSpace.xl),
+          child: Center(
+            child: SurfaceCard(
+              padding: const EdgeInsets.all(KopraSpace.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: const BoxDecoration(
+                      color: KopraPalette.leafTint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.no_photography_outlined,
+                      size: 30,
+                      color: KopraPalette.leaf,
+                    ),
+                  ),
+                  const SizedBox(height: KopraSpace.lg),
+                  Text(
+                    'Camera unavailable',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: KopraSpace.sm),
+                  Text(
+                    _blockedMessage,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: KopraPalette.muted,
+                    ),
+                  ),
+                  const SizedBox(height: KopraSpace.xl),
+                  if (_canRetry) ...[
+                    FilledButton(
+                      onPressed: () => unawaited(_startCamera()),
+                      child: const Text('Try again'),
+                    ),
+                    const SizedBox(height: KopraSpace.md),
+                  ],
+                  OutlinedButton(
+                    // back to the screen that has Upload Photo
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Upload a photo instead'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              Text(_blockedMessage, textAlign: TextAlign.center),
-              const SizedBox(height: 24),
-              if (_canRetry) ...[
-                FilledButton(
-                  onPressed: () => unawaited(_startCamera()),
-                  child: const Text('Try again'),
-                ),
-                const SizedBox(height: 12),
-              ],
-              OutlinedButton(
-                onPressed: () => Navigator.of(context)
-                    .pop(), // back to the screen that has Upload Photo
-                child: const Text('Upload a photo instead'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

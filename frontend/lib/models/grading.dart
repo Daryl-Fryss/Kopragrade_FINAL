@@ -12,6 +12,9 @@ class Grading {
   final String? recommendation;
   final String farmerName;
 
+  /// "farmer" for a farmer's sample, "buyer" for a buyer's own scan.
+  final String ownerRole;
+
   const Grading({
     required this.id,
     required this.sampleCode,
@@ -23,7 +26,10 @@ class Grading {
     required this.classifiedAt,
     required this.recommendation,
     required this.farmerName,
+    this.ownerRole = 'farmer',
   });
+
+  bool get isBuyerScan => ownerRole == 'buyer';
 
   factory Grading.fromJson(Map<String, dynamic> j) => Grading(
         id: j['id'] as int,
@@ -36,6 +42,7 @@ class Grading {
         classifiedAt: DateTime.parse(j['classified_at'] as String).toLocal(),
         recommendation: j['recommendation'] as String?,
         farmerName: (j['farmer'] as Map<String, dynamic>)['name'] as String,
+        ownerRole: j['owner_role'] as String? ?? 'farmer',
       );
 }
 

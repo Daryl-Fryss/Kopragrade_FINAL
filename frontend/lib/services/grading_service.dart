@@ -37,11 +37,20 @@ class GradingService {
     }
   }
 
-  /// GET /api/history?grade=&from=&to=&limit=&offset=
-  Future<HistoryPage> history({String? grade, DateTime? from, DateTime? to, int limit = 20, int offset = 0}) async {
+  /// GET /api/history?scope=&grade=&from=&to=&limit=&offset=
+  /// For buyers, [scope] is 'own' (their private scans) or 'farmers' (shared records).
+  Future<HistoryPage> history({
+    String? scope,
+    String? grade,
+    DateTime? from,
+    DateTime? to,
+    int limit = 20,
+    int offset = 0,
+  }) async {
     final day = DateFormat('yyyy-MM-dd');
     try {
       final res = await _api.dio.get('/history', queryParameters: {
+        if (scope != null) 'scope': scope,
         if (grade != null) 'grade': grade,
         if (from != null) 'from': day.format(from),
         if (to != null) 'to': day.format(to),

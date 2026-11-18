@@ -27,7 +27,24 @@ class KopraGradeApp extends ConsumerWidget {
     final auth = ref.watch(authProvider);
     final Widget home;
     if (auth.initializing) {
-      home = const Scaffold(body: Center(child: CircularProgressIndicator()));
+      home = const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CopraArtwork(size: 76),
+              SizedBox(height: KopraSpace.lg),
+              SizedBox(
+                height: 24,
+                width: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.4),
+              ),
+              SizedBox(height: KopraSpace.md),
+              Text('Loading KopraGrade…'),
+            ],
+          ),
+        ),
+      );
     } else if (auth.user == null) {
       home = const LoginScreen();
     } else {

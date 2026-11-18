@@ -4,6 +4,10 @@ import '../core/api_client.dart';
 import '../models/grading.dart';
 import '../services/grading_service.dart';
 
+/// Which history a screen is showing: the user's own samples, or farmer records
+/// shared with this buyer. The API keeps these lists strictly separate.
+enum HistoryScope { own, farmers }
+
 class HistoryState {
   final List<Grading> items;
   final int total;
@@ -51,17 +55,26 @@ class HistoryState {
 }
 
 class HistoryController extends StateNotifier<HistoryState> {
-  HistoryController(this._service) : super(const HistoryState()) {
+  HistoryController(this._service, this.scope) : super(const HistoryState()) {
     refresh();
   }
 
   final GradingService _service;
+
+  /// A buyer has two separate lists: their own scans and the farmers' shared records.
+  /// Farmers only ever use [HistoryScope.own].
+  final HistoryScope scope;
+
   static const _pageSize = 20;
+
+  String? get _apiScope =>
+      scope == HistoryScope.own ? 'own' : 'farmers';
 
   Future<void> refresh() async {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final page = await _service.history(
+        scope: _apiScope,
         grade: state.grade,
         from: state.range?.start,
         to: state.range?.end,
@@ -80,6 +93,7 @@ class HistoryController extends StateNotifier<HistoryState> {
     state = state.copyWith(loadingMore: true);
     try {
       final page = await _service.history(
+        scope: _apiScope,
         grade: state.grade,
         from: state.range?.start,
         to: state.range?.end,

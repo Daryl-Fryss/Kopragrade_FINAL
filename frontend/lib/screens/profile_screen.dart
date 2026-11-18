@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../core/theme.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
 import '../widgets/common.dart';
@@ -19,7 +20,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late final TextEditingController _contact;
   bool _busy = false;
   String? _error;
-  String? _message;
+  bool _saved = false;
 
   @override
   void initState() {
@@ -41,13 +42,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() {
       _busy = true;
       _error = null;
-      _message = null;
+      _saved = false;
     });
     try {
       await ref
           .read(authProvider.notifier)
           .updateProfile(name: _name.text, contact: _contact.text);
-      if (mounted) setState(() => _message = 'Profile updated.');
+      if (!mounted) return;
+      setState(() => _saved = true);
+      AppNotification.success('Profile updated.');
     } catch (e) {
       if (mounted) setState(() => _error = ApiException.from(e).message);
     } finally {
@@ -60,13 +63,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Log out?'),
+        content: const Text(
+          'You will need to sign in again to see your gradings.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(88, 40),
+              backgroundColor: KopraPalette.danger,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Log out'),
           ),
@@ -81,94 +90,183 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final user = ref.watch(authProvider).user;
     if (user == null) return const SizedBox.shrink();
 
-    return ResponsiveBody(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SectionHeading(
-            user.name,
-            subtitle: user.isFarmer ? 'Farmer account' : 'Buyer account',
-          ),
-          const Divider(),
-          Padding(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.email_outlined),
-                  title: const Text('Email'),
-                  subtitle: Text(user.email),
-                ),
-                ListTile(
-                  leading: Icon(
-                    user.isFarmer ? Icons.agriculture : Icons.storefront,
-                  ),
-                  title: const Text('Account type'),
-                  subtitle: Text(user.isFarmer ? 'Farmer' : 'Buyer'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          const SectionHeading('Personal details'),
-          Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_error != null) ...[
-                  ErrorBanner((_error ?? '')),
-                  const SizedBox(height: 12),
-                ],
-                if (_message != null) ...[
-                  Text(
-                    (_message ?? ''),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        KopraSpace.xl,
+        KopraSpace.lg,
+        KopraSpace.xl,
+        KopraSpace.xxl,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeader(
+                eyebrow: 'Account',
+                title: user.name,
+                subtitle: user.isFarmer
+                    ? 'Farmer account · your samples and access requests'
+                    : 'Buyer account · your private scans and shared farmer records',
+              ),
+              SurfaceCard(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _AccountAvatar(name: user.name),
+                    const SizedBox(width: KopraSpace.lg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user.name,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 2),
+                          Tooltip(
+                            message: user.email,
+                            child: Text(
+                              user.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          const SizedBox(height: KopraSpace.sm),
+                          StatusPill(
+                            label: user.isFarmer ? 'Farmer' : 'Buyer',
+                            color: KopraPalette.leaf,
+                            icon: user.isFarmer
+                                ? Icons.agriculture_outlined
+                                : Icons.storefront_outlined,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                TextFormField(
-                  controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Full name',
-                    prefixIcon: Icon(Icons.person_outline),
-                  ),
-                  validator: validateName,
+                  ],
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _contact,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Contact info (optional)',
-                    prefixIcon: Icon(Icons.phone_outlined),
+              ),
+              const SizedBox(height: KopraSpace.xxl),
+              const SectionHeading(
+                'Personal details',
+                subtitle:
+                    'Your name is shown to the other side of an access request.',
+              ),
+              Form(
+                key: _formKey,
+                child: SurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_error != null) ...[
+                        ErrorBanner(_error ?? ''),
+                        const SizedBox(height: KopraSpace.lg),
+                      ] else if (_saved) ...[
+                        const NoticeBanner(
+                          'Your profile is up to date.',
+                          tone: NoticeTone.success,
+                          title: 'Saved',
+                        ),
+                        const SizedBox(height: KopraSpace.lg),
+                      ],
+                      TextFormField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Full name',
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
+                        validator: validateName,
+                      ),
+                      const SizedBox(height: KopraSpace.lg),
+                      TextFormField(
+                        controller: _contact,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: 'Contact info (optional)',
+                          helperText: user.isFarmer
+                              ? 'Phone number or another way buyers can reach you.'
+                              : 'Phone number or another way farmers can reach you.',
+                          prefixIcon: const Icon(Icons.phone_outlined),
+                        ),
+                        validator: validateContact,
+                      ),
+                      const SizedBox(height: KopraSpace.xl),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: SizedBox(
+                          width: 200,
+                          child: FilledButton(
+                            onPressed: _busy ? null : _save,
+                            child: _busy
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Save changes'),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  validator: validateContact,
                 ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _busy ? null : _save,
-                  child: _busy
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Save changes'),
+              ),
+              const SizedBox(height: KopraSpace.xxl),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _logout,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: KopraPalette.danger,
+                    side: const BorderSide(color: KopraPalette.danger),
+                  ),
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text('Log out'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-            label: const Text('Log out'),
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountAvatar extends StatelessWidget {
+  const _AccountAvatar({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .take(2)
+        .map((part) => part.isEmpty ? '' : part[0])
+        .join()
+        .toUpperCase();
+    return Container(
+      height: 56,
+      width: 56,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: KopraPalette.leafTint,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        initials.isEmpty ? '?' : initials,
+        style: const TextStyle(
+          color: KopraPalette.leafDark,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }

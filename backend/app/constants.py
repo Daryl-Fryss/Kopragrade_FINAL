@@ -12,3 +12,10 @@ NOT_COPRA = "Not Copra"
 
 # Advisory-lock id so two uploads at the same time never get the same sample code.
 SAMPLE_CODE_LOCK = 7201
+
+# Shown to the farmer whenever the upload is not recognised as copra. Kept in one place so the
+# API and the Flutter app always use the same wording.
+COPRA_NOT_DETECTED_MESSAGE = (
+    "Copra Not Detected! The uploaded image does not appear to contain copra. "
+    "Please upload a clear image of dried copra and try again."
+)

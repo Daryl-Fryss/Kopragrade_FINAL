@@ -16,7 +16,11 @@ from PIL import Image
 
 
 class FakeClassifier:
-    """Stands in for the real model so most tests are fast."""
+    """Stands in for the real models so most tests are fast.
+
+    Detection (stage 1) and quality classification (stage 2) can be configured separately,
+    which lets the tests prove that a rejected photo never reaches the grade model.
+    """
 
     def __init__(self) -> None:
         self.loaded = True
@@ -25,6 +29,31 @@ class FakeClassifier:
         self.confidence = 93.4
         self.raise_error = False
         self.last_batch = None
+
+        self.detector_loaded = True
+        self.detector_error = None
+        self.is_copra = True
+        self.detection_probability = 0.98
+        self.detection_threshold = 0.5
+        self.detection_raises = False
+        self.last_detection_batch = None
+        self.detect_calls = 0
+
+    def detect_copra(self, batch):
+        from app.services.copra_detection import CopraDetection, CopraDetectionUnavailable
+
+        self.detect_calls += 1
+        self.last_detection_batch = batch
+        if not self.detector_loaded:
+            raise CopraDetectionUnavailable(self.detector_error or "detector missing")
+        if self.detection_raises:
+            raise RuntimeError("detector crashed")
+        probability = self.detection_probability if self.is_copra else 1 - self.detection_probability
+        return CopraDetection(
+            is_copra=self.is_copra,
+            probability=round(probability, 6),
+            threshold=self.detection_threshold,
+        )
 
     def predict(self, batch):
         self.last_batch = batch
@@ -54,6 +83,31 @@ def client(tmp_path_factory):
     from app.db_setup import setup_database
 
     asyncio.run(setup_database(url))
+
+    # Start from a clean database: earlier runs leave users, samples and requests behind,
+    # and the farmer directory is paged (100 rows), so stale rows make tests flaky.
+    async def _clear_rows() -> None:
+        import asyncpg
+        from sqlalchemy.engine import make_url
+
+        parsed = make_url(url)
+        conn = await asyncpg.connect(
+            user=parsed.username,
+            password=parsed.password,
+            host=parsed.host,
+            port=parsed.port or 5432,
+            database=parsed.database,
+        )
+        try:
+            await conn.execute(
+                "TRUNCATE TABLE kopragrade.classification_results, kopragrade.copra_images, "
+                "kopragrade.copra_samples, kopragrade.access_requests, kopragrade.users "
+                "RESTART IDENTITY CASCADE"
+            )
+        finally:
+            await conn.close()
+
+    asyncio.run(_clear_rows())
 
     from fastapi.testclient import TestClient
 
