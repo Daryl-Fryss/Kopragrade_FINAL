@@ -7,7 +7,13 @@ class AppConfig {
 
   static String get baseUrl {
     if (_override.isNotEmpty) return _override;
-    if (kIsWeb) return 'http://localhost:8000';
+    if (kIsWeb) {
+      // The web build is served by the API itself (same origin), so use the address the
+      // page was opened from. That keeps working when the public tunnel URL changes.
+      final origin = Uri.base.origin;
+      if (origin.isNotEmpty && origin != 'null') return origin;
+      return 'http://localhost:8000';
+    }
     // The Android emulator reaches the computer through 10.0.2.2
     if (defaultTargetPlatform == TargetPlatform.android) return 'http://10.0.2.2:8000';
     return 'http://localhost:8000';

@@ -38,6 +38,9 @@ class ApiClient {
   ApiClient() {
     dio = Dio(BaseOptions(
       baseUrl: '${AppConfig.baseUrl}/api',
+      // ngrok's free tier shows an HTML warning page to browser-like requests.
+      // This header makes the API always answer with JSON instead.
+      headers: {'ngrok-skip-browser-warning': 'true'},
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 45), // grading can take a moment
       sendTimeout: const Duration(seconds: 45),

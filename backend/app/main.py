@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from .config import settings
@@ -125,6 +126,11 @@ async def api_index():
 # The browser asks for this icon on every page it opens on this address (a missing one is a 404).
 FAVICON_PATH = PROJECT_DIR / "frontend" / "web" / "favicon.png"
 
+# The built Flutter web app. When it exists it is served from the same address as the API, so a
+# single link (for example an ngrok URL) opens the whole system: the UI at / and the API at /api.
+WEB_BUILD_DIR = PROJECT_DIR / "frontend" / "build" / "web"
+WEB_INDEX = WEB_BUILD_DIR / "index.html"
+
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
@@ -175,7 +181,9 @@ HOME_PAGE = """<!DOCTYPE html>
 
 @app.get("/", include_in_schema=False, response_class=HTMLResponse)
 async def home(request: Request):
-    """Opening the server address in a browser gives this page instead of a 404."""
+    """Opening the server address serves the web app when it is built, otherwise the API page."""
+    if WEB_INDEX.is_file():
+        return FileResponse(WEB_INDEX, media_type="text/html")
     classifier: CopraClassifier = request.app.state.classifier
     if classifier.loaded and classifier.detector_loaded:
         status_class, status_text = "ok", "The grading model and copra detector are loaded and ready."
@@ -200,3 +208,9 @@ async def openai_style_model_list():
 
 # Uploaded photos are NOT mounted as public static files on purpose. They are served by
 # /api/images/{filename} (routers/images.py), which checks the logged-in user's permission.
+
+# Serve the built Flutter web app (index.html, main.dart.js, assets) from the same origin as the
+# API. This mount is added LAST so every route above (including /api, /docs, /health) keeps
+# priority; only unmatched paths fall through to the web app's static files.
+if WEB_INDEX.is_file():
+    app.mount("/", StaticFiles(directory=str(WEB_BUILD_DIR), html=True), name="web")

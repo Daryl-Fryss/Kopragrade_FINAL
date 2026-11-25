@@ -514,12 +514,34 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
     return LayoutBuilder(
       builder: (context, box) {
-        final side = math.min(box.maxWidth, box.maxHeight) * 0.7;
-        final frame = Rect.fromCenter(
-          center: Offset(box.maxWidth / 2, box.maxHeight * 0.40),
-          width: side,
-          height: side,
-        );
+        Rect frame;
+        final previewSize = controller?.value.previewSize;
+        if (kIsWeb &&
+            showPreview &&
+            previewSize != null &&
+            previewSize.width > 0 &&
+            previewSize.height > 0) {
+          // On the web the browser's camera stream keeps its own aspect ratio, so the
+          // preview is letterboxed instead of cropped. Keep the scan frame over the
+          // visible picture rather than over the black bars.
+          final preview = _containedRect(
+            box.biggest,
+            previewSize.width / previewSize.height,
+          );
+          final side = math.min(preview.width, preview.height) * 0.7;
+          frame = Rect.fromCenter(
+            center: preview.center,
+            width: side,
+            height: side,
+          );
+        } else {
+          final side = math.min(box.maxWidth, box.maxHeight) * 0.7;
+          frame = Rect.fromCenter(
+            center: Offset(box.maxWidth / 2, box.maxHeight * 0.40),
+            width: side,
+            height: side,
+          );
+        }
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -606,6 +628,19 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       },
     );
   }
+
+  /// The rectangle a picture of [aspect] occupies when it is fully visible inside
+  /// [outer] (the same result as `BoxFit.contain`).
+  Rect _containedRect(Size outer, double aspect) {
+    if (aspect <= 0) return Offset.zero & outer;
+    final outerAspect = outer.width / outer.height;
+    if (outerAspect > aspect) {
+      final width = outer.height * aspect;
+      return Rect.fromLTWH((outer.width - width) / 2, 0, width, outer.height);
+    }
+    final height = outer.width / aspect;
+    return Rect.fromLTWH(0, (outer.height - height) / 2, outer.width, height);
+  }
 }
 
 /// Fills the whole area with the camera picture (cropping the edges instead of stretching).
@@ -615,6 +650,24 @@ class _CameraFill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) {
+      // The browser's webcam is already oriented. Inverting the aspect ratio and
+      // cover-cropping it into the tall portrait screen is what made it look zoomed in.
+      // Show the full frame at its real aspect instead (letterboxed, never stretched).
+      final size = controller.value.previewSize;
+      if (size == null || size.width <= 0 || size.height <= 0) {
+        return const SizedBox.shrink();
+      }
+      return ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: size.width / size.height,
+            child: controller.buildPreview(),
+          ),
+        ),
+      );
+    }
     final ratio = controller.value.aspectRatio;
     if (ratio <= 0) return const SizedBox.shrink();
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
@@ -632,7 +685,11 @@ class _CameraFill extends StatelessWidget {
   }
 }
 
-/// Dims everything outside the frame and draws the four corner marks.
+/// Draws the four corner marks over the preview.
+///
+/// The preview is deliberately NOT dimmed: a dark scrim made the camera feed look
+/// under-exposed (especially indoors), which made framing the sample harder. Only the
+/// corner marks are drawn, so the picture keeps its natural brightness.
 class _FramePainter extends CustomPainter {
   const _FramePainter({required this.frame, required this.color});
   final Rect frame;
@@ -642,14 +699,6 @@ class _FramePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const radius = 20.0;
     const arm = 34.0;
-
-    final hole = RRect.fromRectAndRadius(frame, const Radius.circular(radius));
-    final dimmed = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(Offset.zero & size),
-      Path()..addRRect(hole),
-    );
-    canvas.drawPath(dimmed, Paint()..color = KopraPalette.scanScrim);
 
     final pen = Paint()
       ..color = color
