@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Identity, Integer, MetaData, Numeric, String, Text, func
+from sqlalchemy import Date, DateTime, ForeignKey, Identity, Integer, LargeBinary, MetaData, Numeric, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -37,6 +37,9 @@ class CopraImage(Base):
     image_id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
     sample_id: Mapped[int] = mapped_column(ForeignKey("kopragrade.copra_samples.sample_id"))
     image_path: Mapped[str] = mapped_column(String(255))
+    # A downscaled JPEG of the same photo. Keeping it in the database means the image
+    # survives on hosts with an ephemeral disk, and the API can serve it without the file.
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
 
 class QualityClass(Base):

@@ -29,8 +29,12 @@ CREATE TABLE IF NOT EXISTS kopragrade.copra_samples (
 CREATE TABLE IF NOT EXISTS kopragrade.copra_images (
     image_id   INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     sample_id  INTEGER NOT NULL REFERENCES kopragrade.copra_samples(sample_id),
-    image_path VARCHAR(255) NOT NULL              -- example: uploaded_images/3f2a....jpg
+    image_path VARCHAR(255) NOT NULL,             -- example: uploaded_images/3f2a....jpg
+    data       BYTEA                              -- downscaled JPEG; lets the photo survive a stateless host
 );
+
+-- Existing databases created before the data column was added:
+ALTER TABLE kopragrade.copra_images ADD COLUMN IF NOT EXISTS data BYTEA;
 
 -- The three drying-quality classes.
 CREATE TABLE IF NOT EXISTS kopragrade.quality_classes (

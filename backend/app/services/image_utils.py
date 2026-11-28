@@ -52,3 +52,19 @@ def preprocess_image(data: bytes) -> np.ndarray:
     if pixels.ndim != 3 or pixels.shape[2] != 3:
         raise ImageProcessingError("Could not read this image.")
     return np.expand_dims(pixels, axis=0)
+
+
+def encode_for_storage(data: bytes, max_side: int = 900, quality: int = 85) -> bytes:
+    """Bytes -> a downscaled JPEG used for display and for the database copy.
+
+    The model has already seen the full-resolution photo; this copy only needs to look
+    good in the app and in the history list. Keeping it small (typically 100-200 KB)
+    means the image can live in PostgreSQL on a free tier without filling the database.
+    """
+    with Image.open(io.BytesIO(data)) as img:
+        img.load()
+        rgb = ImageOps.exif_transpose(img).convert("RGB")
+        rgb.thumbnail((max_side, max_side), Image.LANCZOS)
+        buffer = io.BytesIO()
+        rgb.save(buffer, format="JPEG", quality=quality, optimize=True)
+        return buffer.getvalue()

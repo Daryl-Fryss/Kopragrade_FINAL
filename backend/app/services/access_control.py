@@ -46,6 +46,21 @@ async def farmer_id_for_image(db: AsyncSession, filename: str) -> int | None:
     return row.scalar_one_or_none()
 
 
+async def image_record_for_filename(
+    db: AsyncSession, filename: str
+) -> tuple[int, bytes | None] | None:
+    """(owner id, stored JPEG bytes) for a photo, or None when it does not exist."""
+    row = await db.execute(
+        select(CopraSample.user_id, CopraImage.data)
+        .select_from(CopraImage)
+        .join(CopraSample, CopraSample.sample_id == CopraImage.sample_id)
+        .where(CopraImage.image_path.endswith("/" + filename))
+        .limit(1)
+    )
+    first = row.first()
+    return None if first is None else (first[0], first[1])
+
+
 async def can_view_farmer_records(db: AsyncSession, *, user_id: int, role: str, farmer_id: int) -> bool:
     """True when the user owns the record, or is a buyer approved by its farmer owner."""
     if user_id == farmer_id:

@@ -1,12 +1,11 @@
-"""Loads the trained Keras model (MobileNetV2 transfer learning) and runs predictions.
+"""Runs the copra model: ONNX Runtime (default, small) or Keras (legacy).
 
-The model runs inside this same FastAPI application. If the model files do not exist yet,
-the API still starts (login, history, ... work) but grading answers 503 until you train the
-model (training/train_model.py) or create a demo model (training/make_demo_model.py).
+The ONNX path is used when MODEL_PATH points at a .onnx file. It produces the same
+answers as the Keras model, but needs a fraction of the memory, which lets the
+service run on a free 512 MB host. The Keras path is kept for local experiments.
 """
 import json
 import logging
-import os
 import threading
 from pathlib import Path
 
@@ -38,18 +37,29 @@ class CopraClassifier:
             else None
         )
         self.error: str | None = None
+        self._lock = threading.Lock()
+
+        self._use_onnx = model_path.suffix.lower() == ".onnx"
+        self._session = None
+        self._probs_output: str | None = None
+        self._features_output: str | None = None
+
         self._model = None
         self._feature_model = None
         self._class_names: list[str] = []
-        self._lock = threading.Lock()
 
+    # ------------------------------------------------------------------ status
     @property
     def loaded(self) -> bool:
-        return self._model is not None
+        return self._session is not None or self._model is not None
 
     @property
     def detector_loaded(self) -> bool:
-        return self.detector is not None and self.detector.loaded and self._feature_model is not None
+        if self.detector is None or not self.detector.loaded or not self.loaded:
+            return False
+        if self._use_onnx:
+            return self._features_output is not None
+        return self._feature_model is not None
 
     @property
     def detector_error(self) -> str | None:
@@ -57,94 +67,157 @@ class CopraClassifier:
             return "No copra detector is configured."
         if not self.detector.loaded:
             return self.detector.error
+        if not self.loaded:
+            return self.error or "The quality model is not loaded."
+        if self._use_onnx:
+            if self._features_output is None:
+                return "The ONNX model does not expose the feature output the detector needs."
+            return None
         if self._feature_model is None:
             return "The copra model does not expose the feature layer the detector needs."
         return None
 
+    # ------------------------------------------------------------------ loading
     def load(self) -> None:
         """Never raises: on a problem it stores the reason in self.error and logs it."""
+        self._session = None
         self._model = None
         self._feature_model = None
         self.error = None
+
         if self.detector is not None:
             self.detector.load()
+
         if not self.model_path.is_file() or not self.class_names_path.is_file():
             self.error = (
                 f"Model files not found ({self.model_path.name}, {self.class_names_path.name}). "
-                "Train the model with training/train_model.py first."
+                "Train the model or copy the exported artifacts into backend/model."
             )
             logger.warning(self.error)
             return
-        try:
-            # Quiet TensorFlow before it is imported (both lines must run first):
-            #  - no C++ start-up chatter in the terminal, real errors are still shown
-            #  - oneDNN prints a message so early that absl prints a warning with it,
-            #    so it is turned off by default (set TF_ENABLE_ONEDNN_OPTS=1 in .env to get it back)
-            os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-            os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
-            import tensorflow as tf  # imported here because it takes a few seconds
 
+        try:
             names = json.loads(self.class_names_path.read_text(encoding="utf-8"))
-            allowed = (sorted(GRADES), sorted([*GRADES, NOT_COPRA]))  # "Not Copra" is optional
+            allowed = (sorted(GRADES), sorted([*GRADES, NOT_COPRA]))
             if not isinstance(names, list) or sorted(names) not in allowed:
                 raise ValueError(
                     f"class_names.json must contain exactly these names: {list(GRADES)} "
                     f'(optionally plus "{NOT_COPRA}")'
                 )
+            self._class_names = names
+        except Exception as exc:  # noqa: BLE001
+            self.error = f"The class names could not be read: {exc}"
+            logger.exception("class_names.json is invalid")
+            return
+
+        if self._use_onnx:
+            self._load_onnx()
+        else:
+            self._load_keras()
+
+    def _load_onnx(self) -> None:
+        try:
+            import onnxruntime as ort
+
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 1
+            options.inter_op_num_threads = 1
+            session = ort.InferenceSession(
+                str(self.model_path),
+                sess_options=options,
+                providers=["CPUExecutionProvider"],
+            )
+            outputs = session.get_outputs()
+            probs = next((o.name for o in outputs if o.shape and o.shape[-1] == len(self._class_names)), None)
+            feats = next((o.name for o in outputs if o.shape and o.shape[-1] and o.shape[-1] > 100), None)
+            if probs is None:
+                raise ValueError("the ONNX model has no class-probability output")
+            self._session = session
+            self._probs_output = probs
+            self._features_output = feats
+            # warm-up so the first real request is not slow
+            session.run([probs], {session.get_inputs()[0].name:
+                                  np.zeros((1, 224, 224, 3), dtype="float32")})
+            logger.info(
+                "ONNX model loaded from %s (classes: %s, features: %s)",
+                self.model_path, probs, feats,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.error = f"The ONNX model could not be loaded: {exc}"
+            logger.exception("ONNX model loading failed")
+
+    def _load_keras(self) -> None:
+        try:
+            import os
+
+            # Quiet TensorFlow before it is imported (both lines must run first).
+            os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+            os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+            import tensorflow as tf
 
             model = tf.keras.models.load_model(self.model_path, compile=False)
-            if int(model.output_shape[-1]) != len(names):
+            if int(model.output_shape[-1]) != len(self._class_names):
                 raise ValueError("The model output size does not match class_names.json.")
 
-            # The detector scores the 1280 values from the MobileNetV2 pooling layer. Build a
-            # second view of the same model that stops at that layer.
             pooling = next(
-                (layer for layer in model.layers if layer.__class__.__name__ == "GlobalAveragePooling2D"),
+                (layer for layer in model.layers
+                 if layer.__class__.__name__ == "GlobalAveragePooling2D"),
                 None,
             )
             feature_model = None
             if pooling is not None:
-                # Use a bare tensor (not `model.inputs`, which is a one-item list): Keras 3
-                # warns "structure of `inputs` doesn't match" on every call when the model
-                # was built from a list but is called with a single tensor.
                 model_inputs = model.input if len(model.inputs) == 1 else model.inputs
                 feature_model = tf.keras.Model(model_inputs, pooling.output)
                 feature_model(np.zeros((1, 224, 224, 3), dtype="float32"), training=False)
 
-            # warm-up run, so the first real request is not slow
             model(np.zeros((1, 224, 224, 3), dtype="float32"), training=False)
-
-            self._class_names = names
-            self._feature_model = feature_model
             self._model = model
-            logger.info("Model loaded from %s", self.model_path)
-        except Exception as exc:  # noqa: BLE001 - any problem means "model not available"
+            self._feature_model = feature_model
+            logger.info("Keras model loaded from %s", self.model_path)
+        except Exception as exc:  # noqa: BLE001
             self.error = f"The model could not be loaded: {exc}"
             logger.exception("Model loading failed")
 
+    # ------------------------------------------------------------------ inference
     def predict(self, batch: np.ndarray) -> tuple[str, float]:
         """batch: (1, 224, 224, 3) float32, values 0-255. Returns (class name, confidence 0-100)."""
-        if self._model is None:
-            raise ModelNotAvailable(self.error or "The model is not loaded.")
-        with self._lock:  # one prediction at a time keeps TensorFlow simple and safe
-            probabilities = np.asarray(self._model(batch, training=False))[0]
+        probabilities = self._probabilities(batch)
         if not np.all(np.isfinite(probabilities)):
             raise RuntimeError("The model returned an invalid result.")
         best = int(np.argmax(probabilities))
         confidence = round(float(probabilities[best]) * 100, 2)
         return self._class_names[best], min(max(confidence, 0.0), 100.0)
 
+    def _probabilities(self, batch: np.ndarray) -> np.ndarray:
+        if self._session is not None:
+            probs = self._session.run(
+                [self._probs_output], {self._session.get_inputs()[0].name: batch}
+            )[0][0]
+            return np.asarray(probs)
+        if self._model is None:
+            raise ModelNotAvailable(self.error or "The model is not loaded.")
+        with self._lock:  # one prediction at a time keeps TensorFlow simple and safe
+            return np.asarray(self._model(batch, training=False))[0]
+
     def features(self, batch: np.ndarray) -> np.ndarray:
-        """The MobileNetV2 pooled feature vector for one 224x224 photo."""
+        """The pooled feature vector for one 224x224 photo."""
+        if self._session is not None:
+            if self._features_output is None:
+                raise CopraDetectionUnavailable("The model has no feature output for detection.")
+            return np.asarray(
+                self._session.run(
+                    [self._features_output], {self._session.get_inputs()[0].name: batch}
+                )[0][0]
+            )
         if self._feature_model is None:
             raise CopraDetectionUnavailable("The copra model has no feature layer for detection.")
         with self._lock:
             return np.asarray(self._feature_model(batch, training=False))[0]
 
     def detect_copra(self, batch: np.ndarray) -> CopraDetection:
-        """Stage 1: does this photo actually contain copra? Raises if detection is unavailable."""
-        if self._model is None:
+        """Whether this photo actually contains copra. Raises if detection is unavailable."""
+        if not self.loaded:
             raise ModelNotAvailable(self.error or "The model is not loaded.")
-        if self.detector is None or not self.detector.loaded or self._feature_model is None:
+        if self.detector is None or not self.detector.loaded or not self.detector_loaded:
             raise CopraDetectionUnavailable(self.detector_error or "The copra detector is not available.")
         return self.detector.check(self.features(batch))

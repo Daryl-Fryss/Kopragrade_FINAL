@@ -25,7 +25,12 @@ from ..schemas import GradingResponse
 from ..services.classifier import CopraClassifier, ModelNotAvailable
 from ..services.copra_detection import CopraDetectionUnavailable
 from ..services.grading_queries import find_grading_by_id
-from ..services.image_utils import ImageProcessingError, detect_image_type, preprocess_image
+from ..services.image_utils import (
+    ImageProcessingError,
+    detect_image_type,
+    encode_for_storage,
+    preprocess_image,
+)
 
 logger = logging.getLogger("kopragrade")
 router = APIRouter(prefix="/api/classification", tags=["classification"])
@@ -110,10 +115,19 @@ async def predict(
     if label == NOT_COPRA or confidence < settings.reject_below_confidence:
         raise HTTPException(422, COPRA_NOT_DETECTED_MESSAGE)
 
-    # 4. save the photo, then sample + image + result in ONE transaction
+    # 4. store a downscaled JPEG (on disk and in the database), then the rows in ONE
+    #    transaction. The database copy is what keeps the photo visible on hosts whose
+    #    disk is ephemeral (for example a free cloud instance).
+    stored: bytes | None = None
+    try:
+        stored = await run_in_threadpool(encode_for_storage, data)
+        extension = ".jpg"
+    except Exception:  # noqa: BLE001 - storage copy is best-effort
+        logger.warning("Could not re-encode the photo for storage; keeping the original.")
+
     filename = uuid.uuid4().hex + extension  # random name: the client's file name is never used
     file_path = settings.images_dir / filename
-    await run_in_threadpool(file_path.write_bytes, data)
+    await run_in_threadpool(file_path.write_bytes, stored or data)
 
     try:
         quality_class_id = await db.scalar(
@@ -138,7 +152,11 @@ async def predict(
         db.add(sample)
         await db.flush()
 
-        image_row = CopraImage(sample_id=sample.sample_id, image_path=f"uploaded_images/{filename}")
+        image_row = CopraImage(
+            sample_id=sample.sample_id,
+            image_path=f"uploaded_images/{filename}",
+            data=stored,
+        )
         db.add(image_row)
         await db.flush()
 
