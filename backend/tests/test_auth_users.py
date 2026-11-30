@@ -17,7 +17,8 @@ def test_opening_the_server_gives_a_page_and_not_a_404(client):
     """The addresses a browser or a health check asks for first must not answer 404."""
     home = client.get("/")
     assert home.status_code == 200
-    assert "KopraGrade API is running" in home.text
+    # When the compiled Flutter web app is present, "/" serves it; otherwise the API page.
+    assert ("KopraGrade API is running" in home.text) or ("flutter_bootstrap" in home.text)
 
     icon = client.get("/favicon.ico")  # the browser asks for this on every page
     assert icon.status_code == 200

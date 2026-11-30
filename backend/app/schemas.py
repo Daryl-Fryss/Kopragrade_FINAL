@@ -18,6 +18,15 @@ def _clean_name(value: str) -> str:
     return value
 
 
+def _check_password_policy(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError("Password must be at least 8 characters.")
+    # bcrypt only uses the first 72 bytes, so longer passwords are rejected outright.
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("Password is too long (max 72 bytes).")
+    return value
+
+
 # ---------- requests ----------
 class RegisterIn(BaseModel):
     name: str
@@ -42,12 +51,7 @@ class RegisterIn(BaseModel):
     @field_validator("password")
     @classmethod
     def _password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters.")
-        # bcrypt only uses the first 72 bytes, so longer passwords are rejected outright.
-        if len(v.encode("utf-8")) > 72:
-            raise ValueError("Password is too long (max 72 bytes).")
-        return v
+        return _check_password_policy(v)
 
     @field_validator("role")
     @classmethod
@@ -67,6 +71,34 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: str = ""
     password: str = ""
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _new_password(cls, v: str) -> str:
+        return _check_password_policy(v)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: str = ""
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _new_password(cls, v: str) -> str:
+        return _check_password_policy(v)
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class ProfileIn(BaseModel):

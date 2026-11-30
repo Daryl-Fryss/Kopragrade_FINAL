@@ -1,4 +1,6 @@
-"""Password hashing (bcrypt) and login tokens (JWT)."""
+"""Password hashing (bcrypt), login tokens (JWT), and password-reset codes."""
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -25,11 +27,12 @@ def verify_password(password: str, password_hash: str) -> bool:
 DUMMY_HASH = hash_password("not-a-real-password")
 
 
-def create_access_token(user_id: int, role: str) -> str:
+def create_access_token(user_id: int, role: str, token_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "role": role,
+        "ver": int(token_version),
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
@@ -44,3 +47,16 @@ def decode_access_token(token: str) -> dict:
         algorithms=[JWT_ALGORITHM],
         options={"require": ["exp", "sub"]},
     )
+
+
+def new_password_reset_token() -> tuple[str, str]:
+    """Returns (code for the user, SHA-256 hash for the database).
+
+    Only the hash is stored, so a database leak does not expose usable reset codes.
+    """
+    code = secrets.token_urlsafe(32)
+    return code, hash_password_reset_token(code)
+
+
+def hash_password_reset_token(code: str) -> str:
+    return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()

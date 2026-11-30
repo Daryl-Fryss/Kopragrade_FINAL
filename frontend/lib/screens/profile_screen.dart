@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
 import '../widgets/common.dart';
+import '../widgets/password_dialogs.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -216,6 +217,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: KopraSpace.xxl),
+              const SectionHeading(
+                'Security',
+                subtitle: 'Change the password you use to sign in.',
+              ),
+              SurfaceCard(
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline,
+                      color: KopraPalette.leafDark,
+                    ),
+                    const SizedBox(width: KopraSpace.md),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Password'),
+                          SizedBox(height: 2),
+                          Text(
+                            'You will be signed out after changing it.',
+                            style: TextStyle(
+                              color: KopraPalette.muted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => showChangePasswordDialog(context),
+                      icon: const Icon(Icons.lock_reset, size: 18),
+                      label: const Text('Change password'),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: KopraSpace.xxl),

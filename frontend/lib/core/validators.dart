@@ -22,6 +22,12 @@ String? validatePassword(String? v) {
   return null;
 }
 
+String? validateConfirmPassword(String? v, String password) {
+  if (v == null || v.isEmpty) return 'Please confirm the new password.';
+  if (v != password) return 'The passwords do not match.';
+  return null;
+}
+
 String? validateContact(String? v) {
   if ((v ?? '').trim().length > 50) return 'Contact info is too long (max 50 characters).';
   return null;

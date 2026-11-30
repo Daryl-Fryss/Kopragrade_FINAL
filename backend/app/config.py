@@ -59,6 +59,14 @@ class Settings:
     copra_detector_path: Path
     copra_detection_required: bool
     copra_detect_threshold: float | None
+    smtp_host: str | None
+    smtp_port: int
+    smtp_user: str | None
+    smtp_password: str | None
+    smtp_from: str | None
+    smtp_starttls: bool
+    password_reset_minutes: int
+    log_reset_codes: bool
 
 
 def load_settings() -> Settings:
@@ -95,6 +103,14 @@ def load_settings() -> Settings:
         copra_detect_threshold=(
             _number("COPRA_DETECT_THRESHOLD", "0", float) or None
         ),
+        smtp_host=(os.environ.get("SMTP_HOST", "").strip() or None),
+        smtp_port=_number("SMTP_PORT", "587", int),
+        smtp_user=(os.environ.get("SMTP_USER", "").strip() or None),
+        smtp_password=(os.environ.get("SMTP_PASSWORD", "").strip() or None),
+        smtp_from=(os.environ.get("SMTP_FROM", "").strip() or None),
+        smtp_starttls=_boolean("SMTP_STARTTLS", "true"),
+        password_reset_minutes=_number("PASSWORD_RESET_MINUTES", "30", int),
+        log_reset_codes=_boolean("LOG_RESET_CODES", "true"),
     )
     if settings.copra_detect_threshold is not None and not (0.0 < settings.copra_detect_threshold < 1.0):
         raise RuntimeError("COPRA_DETECT_THRESHOLD must be between 0 and 1 (or empty to use the trained value).")

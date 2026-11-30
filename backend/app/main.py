@@ -107,6 +107,8 @@ async def api_index():
         "endpoints": [
             {"method": "POST", "path": "/api/auth/register", "who": "anyone", "purpose": "create an account"},
             {"method": "POST", "path": "/api/auth/login", "who": "anyone", "purpose": "get a token"},
+            {"method": "POST", "path": "/api/auth/forgot-password", "who": "anyone", "purpose": "send a password reset code"},
+            {"method": "POST", "path": "/api/auth/reset-password", "who": "anyone", "purpose": "set a new password with a reset code"},
             {"method": "POST", "path": "/api/classification/predict", "who": "farmer / buyer", "purpose": "detect copra and grade a photo"},
             {"method": "GET", "path": "/api/gradings/{id}", "who": "owner / approved buyer", "purpose": "one grading"},
             {"method": "GET", "path": "/api/history", "who": "owner / approved buyer", "purpose": "grading list (buyers: scope=own or farmers)"},
@@ -118,6 +120,7 @@ async def api_index():
             {"method": "GET", "path": "/api/images/{filename}", "who": "owner / approved buyer", "purpose": "one protected photo"},
             {"method": "GET", "path": "/api/users/me", "who": "logged in", "purpose": "current profile"},
             {"method": "PUT", "path": "/api/users/me", "who": "logged in", "purpose": "update profile"},
+            {"method": "POST", "path": "/api/users/me/password", "who": "logged in", "purpose": "change password"},
             {"method": "GET", "path": "/api/health", "who": "anyone", "purpose": "server, model and detector check"},
         ],
     }

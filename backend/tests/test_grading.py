@@ -62,7 +62,12 @@ def test_farmer_grades_a_photo_and_everything_is_saved(client, farmer, fake, db)
 def test_png_is_accepted(client, farmer, fake):
     res = upload(client, farmer, make_png(), "copra.png", "image/png")
     assert res.status_code == 201
-    assert res.json()["grading"]["image_url"].endswith(".png")
+    # The stored copy is normalised to a small JPEG for the database record,
+    # so the address ends in .jpg even when a PNG was uploaded.
+    url = res.json()["grading"]["image_url"]
+    assert url.endswith(".jpg")
+    shown = client.get(url, headers=farmer["headers"])
+    assert shown.status_code == 200 and shown.content[:3] == b"\xff\xd8\xff"
 
 
 def test_low_confidence_is_flagged_and_recommendation_has_note(client, farmer, fake):

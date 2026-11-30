@@ -73,6 +73,25 @@ class AuthController extends StateNotifier<AuthState> {
     state = AuthState(user: user);
   }
 
+  /// Changes the password, then ends every session (including this one) so the
+  /// new password is required everywhere.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _service.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    await logout();
+    AppNotification.success('Password updated. Please sign in with your new password.');
+  }
+
+  Future<void> forgotPassword(String email) => _service.forgotPassword(email);
+
+  Future<void> resetPassword({required String token, required String newPassword}) =>
+      _service.resetPassword(token: token, newPassword: newPassword);
+
   Future<void> logout() async {
     _api.token = null;
     PhotoCache.clear(); // protected photos must not stay visible for the next user

@@ -20,6 +20,12 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     role: Mapped[str] = mapped_column(String(10))
     contact: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Incremented on every password change or reset. Tokens carry the value they were
+    # issued with, so older sessions stop working immediately.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Single-use password reset: only the SHA-256 of the emailed code is stored.
+    reset_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reset_token_expires: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class CopraSample(Base):

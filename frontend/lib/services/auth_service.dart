@@ -55,4 +55,40 @@ class AuthService {
       throw ApiException.from(e);
     }
   }
+
+  /// POST /api/users/me/password
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      await _api.dio.post('/users/me/password', data: {
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      });
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// POST /api/auth/forgot-password
+  Future<void> forgotPassword(String email) async {
+    try {
+      await _api.dio.post('/auth/forgot-password', data: {'email': email.trim()});
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// POST /api/auth/reset-password
+  Future<void> resetPassword({required String token, required String newPassword}) async {
+    try {
+      await _api.dio.post('/auth/reset-password', data: {
+        'token': token.trim(),
+        'new_password': newPassword,
+      });
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
 }

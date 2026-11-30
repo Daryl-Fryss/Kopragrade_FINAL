@@ -1,5 +1,7 @@
-"""POST /api/auth/register and POST /api/auth/login"""
+"""POST /api/auth/register, /login, /forgot-password and /reset-password"""
 import secrets
+import time
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -7,12 +9,35 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import settings
 from ..database import get_db
 from ..models import User
-from ..schemas import LoginIn, LoginResponse, RegisterIn, UserOut, UserResponse
-from ..security import DUMMY_HASH, create_access_token, hash_password, verify_password
+from ..schemas import (
+    ForgotPasswordIn,
+    LoginIn,
+    LoginResponse,
+    MessageResponse,
+    RegisterIn,
+    ResetPasswordIn,
+    UserOut,
+    UserResponse,
+)
+from ..security import (
+    DUMMY_HASH,
+    create_access_token,
+    hash_password,
+    hash_password_reset_token,
+    new_password_reset_token,
+    verify_password,
+)
+from ..services.mailer import send_password_reset
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# Simple in-process throttle: one reset email per address per minute. It is enough for a
+# single instance and prevents the endpoint from being used to spam an inbox.
+_reset_requests: dict[str, float] = {}
+_RESET_INTERVAL_SECONDS = 60
 
 
 def _username_from_email(email: str, attempt: int) -> str:
@@ -65,4 +90,56 @@ async def login(body: LoginIn, db: AsyncSession = Depends(get_db)):
     if user is None or not ok:
         raise HTTPException(401, "Invalid email or password.")
 
-    return {"token": create_access_token(user.user_id, user.role), "user": UserOut.model_validate(user)}
+    return {"token": create_access_token(user.user_id, user.role, user.token_version or 0),
+            "user": UserOut.model_validate(user)}
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+async def forgot_password(body: ForgotPasswordIn, db: AsyncSession = Depends(get_db)):
+    """Starts a password reset. The answer is always the same, so it cannot be used to
+    discover which emails have accounts."""
+    generic = {"message": "If an account exists for that email, a reset code has been sent."}
+    email = body.email.strip().lower()
+    if not email or "@" not in email:
+        return generic
+
+    now = time.monotonic()
+    last = _reset_requests.get(email)
+    if last is not None and now - last < _RESET_INTERVAL_SECONDS:
+        return generic
+    _reset_requests[email] = now
+
+    user = await db.scalar(select(User).where(User.email == email))
+    if user is None:
+        return generic
+
+    code, digest = new_password_reset_token()
+    user.reset_token_hash = digest
+    user.reset_token_expires = (
+        datetime.now(timezone.utc).replace(tzinfo=None)
+        + timedelta(minutes=settings.password_reset_minutes)
+    )
+    await db.commit()
+
+    await run_in_threadpool(send_password_reset, email, code)
+    return generic
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+async def reset_password(body: ResetPasswordIn, db: AsyncSession = Depends(get_db)):
+    digest = hash_password_reset_token(body.token)
+    user = await db.scalar(select(User).where(User.reset_token_hash == digest))
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    if user is None or user.reset_token_expires is None or user.reset_token_expires < now:
+        raise HTTPException(
+            400, "This reset code is invalid or has expired. Please request a new one."
+        )
+
+    user.password = await run_in_threadpool(hash_password, body.new_password)
+    user.reset_token_hash = None
+    user.reset_token_expires = None
+    user.token_version = int(user.token_version or 0) + 1  # sign out every existing session
+    await db.commit()
+
+    return {"message": "Your password has been updated. Please sign in."}

@@ -7,6 +7,7 @@ import '../core/validators.dart';
 import '../providers/providers.dart';
 import '../widgets/auth_shell.dart';
 import '../widgets/common.dart';
+import '../widgets/password_dialogs.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -103,7 +104,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ? 'Please enter your password.'
                     : null,
               ),
-              const SizedBox(height: KopraSpace.xl),
+              const SizedBox(height: KopraSpace.sm),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => showForgotPasswordDialog(context),
+                  child: const Text('Forgot password?'),
+                ),
+              ),
+              const SizedBox(height: KopraSpace.md),
               FilledButton(
                 onPressed: _busy ? null : _submit,
                 child: _busy

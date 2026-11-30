@@ -16,8 +16,17 @@ CREATE TABLE IF NOT EXISTS kopragrade.users (
     email     VARCHAR(255) NOT NULL UNIQUE,       -- used to log in
     role      VARCHAR(10)  NOT NULL
               CONSTRAINT chk_users_role CHECK (role IN ('farmer', 'buyer')),
-    contact   VARCHAR(50)
+    contact   VARCHAR(50),
+    token_version       INTEGER NOT NULL DEFAULT 0,
+    reset_token_hash    VARCHAR(64),
+    reset_token_expires TIMESTAMP
 );
+
+-- Existing databases created before password reset was added:
+ALTER TABLE kopragrade.users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE kopragrade.users ADD COLUMN IF NOT EXISTS reset_token_hash VARCHAR(64);
+ALTER TABLE kopragrade.users ADD COLUMN IF NOT EXISTS reset_token_expires TIMESTAMP;
+CREATE INDEX IF NOT EXISTS ix_users_reset_token_hash ON kopragrade.users (reset_token_hash);
 
 CREATE TABLE IF NOT EXISTS kopragrade.copra_samples (
     sample_id      INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

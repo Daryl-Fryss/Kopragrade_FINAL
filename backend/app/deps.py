@@ -37,9 +37,16 @@ async def get_current_user(
 
     if user_id > 2147483647:  # larger than a PostgreSQL INTEGER: cannot be a real user
         raise HTTPException(status_code=401, detail="This account no longer exists.")
-    role = await db.scalar(select(User.role).where(User.user_id == user_id))
-    if role is None:
+    row = await db.execute(select(User.role, User.token_version).where(User.user_id == user_id))
+    found = row.first()
+    if found is None:
         raise HTTPException(status_code=401, detail="This account no longer exists.")
+    role, token_version = found
+    # A password change or reset increments the version, which invalidates older tokens.
+    if int(payload.get("ver", 0)) != int(token_version or 0):
+        raise HTTPException(
+            status_code=401, detail="Your session has ended. Please sign in again."
+        )
     return CurrentUser(id=user_id, role=role)
 
 
