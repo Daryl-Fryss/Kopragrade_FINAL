@@ -9,6 +9,7 @@ import '../providers/history_controller.dart';
 import '../providers/providers.dart';
 import '../widgets/common.dart';
 import '../widgets/secure_photo.dart';
+import '../widgets/transitions.dart';
 import 'result_screen.dart';
 
 /// Farmers see their own gradings. Buyers have two separate lists: their own scans
@@ -334,7 +335,7 @@ class _HistoryTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: KopraSpace.sm),
       padding: EdgeInsets.zero,
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ResultScreen(gradingId: g.id)),
+        kopraPageRoute(ResultScreen(gradingId: g.id)),
       ),
       semanticLabel: 'Open grading ${g.sampleCode}',
       child: Padding(

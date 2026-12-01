@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'core/theme.dart';
 import 'providers/providers.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/splash_screen.dart';
 import 'widgets/common.dart';
 
 void main() {
@@ -25,30 +27,17 @@ class KopraGradeApp extends ConsumerWidget {
     });
 
     final auth = ref.watch(authProvider);
-    final Widget home;
+    final Widget page;
+    final String key;
     if (auth.initializing) {
-      home = const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CopraArtwork(size: 76),
-              SizedBox(height: KopraSpace.lg),
-              SizedBox(
-                height: 24,
-                width: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.4),
-              ),
-              SizedBox(height: KopraSpace.md),
-              Text('Loading KopraGrade…'),
-            ],
-          ),
-        ),
-      );
+      page = const SplashScreen();
+      key = 'splash';
     } else if (auth.user == null) {
-      home = const LoginScreen();
+      page = const LoginScreen();
+      key = 'login';
     } else {
-      home = const HomeShell();
+      page = const HomeShell();
+      key = 'home';
     }
 
     return MaterialApp(
@@ -59,7 +48,19 @@ class KopraGradeApp extends ConsumerWidget {
       // (used for example right after a new account was created).
       scaffoldMessengerKey: appMessengerKey,
       theme: buildTheme(),
-      home: home,
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 420),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.99, end: 1).animate(animation),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(key: ValueKey(key), child: page),
+      ),
     );
   }
 }

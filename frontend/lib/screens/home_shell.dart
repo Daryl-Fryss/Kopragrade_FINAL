@@ -140,15 +140,21 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         ],
                       ),
                       const VerticalDivider(width: 1, thickness: 1),
-                      Expanded(child: tabs[index].page),
+                      Expanded(
+                        child: _TabBody(
+                          index: index,
+                          child: tabs[index].page,
+                        ),
+                      ),
                     ],
                   )
-                : tabs[index].page,
+                : _TabBody(index: index, child: tabs[index].page),
           ),
           bottomNavigationBar: useRail
               ? null
               : NavigationBar(
                   selectedIndex: index,
+                  animationDuration: const Duration(milliseconds: 240),
                   onDestinationSelected: _select,
                   destinations: [
                     for (final t in tabs)
@@ -189,6 +195,34 @@ class _NavIcon extends StatelessWidget {
       backgroundColor: KopraPalette.danger,
       textColor: KopraPalette.paper,
       child: child,
+    );
+  }
+}
+
+/// A soft fade-and-rise when the user changes tabs.
+class _TabBody extends StatelessWidget {
+  const _TabBody({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 240),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) {
+        final offset = Tween<Offset>(
+          begin: const Offset(0, 0.015),
+          end: Offset.zero,
+        ).animate(animation);
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(position: offset, child: child),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey(index), child: child),
     );
   }
 }

@@ -13,6 +13,7 @@ import '../core/frame_steadiness.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
 import '../widgets/common.dart';
+import '../widgets/transitions.dart';
 import 'result_screen.dart';
 
 enum _Phase { starting, ready, capturing, grading, blocked }
@@ -400,9 +401,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            ResultScreen(gradingId: gradingId, againLabel: 'Scan Again'),
+      kopraPageRoute(
+        ResultScreen(gradingId: gradingId, againLabel: 'Scan Again'),
       ),
     );
     _resultOpen = false;

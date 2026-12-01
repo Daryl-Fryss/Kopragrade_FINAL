@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 import '../core/theme.dart';
@@ -8,6 +9,7 @@ import '../providers/providers.dart';
 import '../widgets/auth_shell.dart';
 import '../widgets/common.dart';
 import '../widgets/password_dialogs.dart';
+import '../widgets/transitions.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -18,12 +20,21 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  static const _rememberKey = 'kopragrade_remember_email';
+
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
   bool _hide = true;
+  bool _remember = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedEmail();
+  }
 
   @override
   void dispose() {
@@ -32,15 +43,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _loadRememberedEmail() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_rememberKey);
+    if (!mounted || saved == null || saved.isEmpty) return;
+    setState(() {
+      _email.text = saved;
+      _remember = true;
+    });
+  }
+
+  void _toggleRemember([bool? value]) {
+    final next = value ?? !_remember;
+    setState(() => _remember = next);
+    if (!next) {
+      // Clear the saved address immediately, so unticking survives a restart
+      // even if the user closes the app without signing in.
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.remove(_rememberKey),
+      );
+    }
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final email = _email.text.trim();
+    final remember = _remember;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await ref.read(authProvider.notifier).login(_email.text, _password.text);
-      // on success the app switches to the home screen by itself
+      // The app switches to the home screen by itself. Saving the address is
+      // harmless even if this widget is already being disposed.
+      final prefs = await SharedPreferences.getInstance();
+      if (remember) {
+        await prefs.setString(_rememberKey, email);
+      } else {
+        await prefs.remove(_rememberKey);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ApiException.from(e).message);
     } finally {
@@ -59,44 +101,60 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             children: [
               Text(
                 'Welcome back',
-                style: Theme.of(context).textTheme.headlineMedium,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontSize: 30,
+                  letterSpacing: -0.8,
+                ),
               ),
-              const SizedBox(height: KopraSpace.sm),
+              const SizedBox(height: 6),
               Text(
                 'Sign in to manage your copra samples and shared gradings.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: KopraPalette.muted,
+                  height: 1.5,
                 ),
               ),
-              if (_error != null) ...[
-                const SizedBox(height: KopraSpace.lg),
-                ErrorBanner(_error ?? ''),
-              ],
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _error == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: KopraSpace.lg),
+                        child: ErrorBanner(_error!),
+                      ),
+              ),
               const SizedBox(height: KopraSpace.xl),
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.email],
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(Icons.email_outlined),
+                decoration: authFieldDecoration(
+                  'Email',
+                  icon: Icons.alternate_email_rounded,
                 ),
                 validator: validateEmail,
               ),
-              const SizedBox(height: KopraSpace.lg),
+              const SizedBox(height: KopraSpace.md),
               TextFormField(
                 controller: _password,
                 obscureText: _hide,
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.password],
                 onFieldSubmitted: (_) => _busy ? null : _submit(),
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
+                decoration: authFieldDecoration(
+                  'Password',
+                  icon: Icons.lock_outline_rounded,
+                  suffix: IconButton(
                     tooltip: _hide ? 'Show password' : 'Hide password',
-                    icon: Icon(_hide ? Icons.visibility : Icons.visibility_off),
+                    icon: Icon(
+                      _hide
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
                     onPressed: () => setState(() => _hide = !_hide),
                   ),
                 ),
@@ -104,26 +162,79 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ? 'Please enter your password.'
                     : null,
               ),
-              const SizedBox(height: KopraSpace.sm),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => showForgotPasswordDialog(context),
-                  child: const Text('Forgot password?'),
-                ),
+              const SizedBox(height: KopraSpace.xs),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Checkbox(
+                      value: _remember,
+                      onChanged: _busy ? null : _toggleRemember,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: KopraSpace.sm),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _busy ? null : _toggleRemember,
+                      child: Text(
+                        'Remember my email',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: KopraPalette.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => showForgotPasswordDialog(context),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('Forgot password?'),
+                  ),
+                ],
               ),
               const SizedBox(height: KopraSpace.md),
               FilledButton(
                 onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Sign in'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  backgroundColor: KopraPalette.leaf,
+                  foregroundColor: KopraPalette.paper,
+                  elevation: 0,
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: _busy
+                      ? const SizedBox(
+                          key: ValueKey('login-busy'),
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: KopraPalette.paper,
+                          ),
+                        )
+                      : const Text(
+                          'Sign in',
+                          key: ValueKey('login-label'),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
               ),
               const SizedBox(height: KopraSpace.xl),
               Row(
@@ -141,16 +252,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const Expanded(child: Divider()),
                 ],
               ),
-              const SizedBox(height: KopraSpace.lg),
+              const SizedBox(height: KopraSpace.md),
               OutlinedButton(
                 onPressed: _busy
                     ? null
                     : () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const RegisterScreen(),
+                        kopraPageRoute(
+                          const RegisterScreen(),
+                          style: KopraRouteStyle.slideRight,
                         ),
                       ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  side: const BorderSide(color: KopraPalette.strongLine),
+                  foregroundColor: KopraPalette.ink,
+                ),
                 child: const Text('Create an account'),
+              ),
+              const SizedBox(height: KopraSpace.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 13,
+                    color: KopraPalette.muted,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'Your records stay private until you approve a buyer.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

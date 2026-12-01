@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 abstract final class KopraPalette {
   static const leaf = Color(0xFF1F5B45);
   static const leafDark = Color(0xFF123B2D);
+  static const leafDeep = Color(0xFF0B2A1F);
   static const sunshine = Color(0xFFE9B949);
   static const canvas = Color(0xFFF5F7F3);
   static const paper = Color(0xFFFFFFFF);
