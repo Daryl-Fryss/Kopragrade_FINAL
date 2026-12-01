@@ -10,9 +10,16 @@ import 'profile_screen.dart';
 import 'upload_screen.dart';
 
 class _Tab {
-  const _Tab(this.label, this.icon, this.page, {this.showAccessBadge = false});
+  const _Tab(
+    this.label,
+    this.icon,
+    this.page, {
+    this.sidebarIcon,
+    this.showAccessBadge = false,
+  });
   final String label;
   final IconData icon;
+  final IconData? sidebarIcon;
   final Widget page;
   final bool showAccessBadge;
 }
@@ -23,10 +30,8 @@ class _Tab {
 /// Buyers:  Scan / Farmers / Gradings / Profile.
 /// Buyers can grade their own photos; those scans are private and listed under the
 /// "My samples" view of Gradings, separate from farmers' shared records.
-///
-/// Wide windows get the deep-leaf workspace sidebar (216 px when there is room,
-/// compact icons on smaller tablets). Phones keep the warm-white bottom bar.
-/// The access destination carries a badge with the real number of open requests.
+/// Desktop and tablet get a navigation rail; phones keep the bottom navigation bar.
+/// The access destination carries a badge with the number of requests still open.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -54,40 +59,53 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         ? (summary?.pendingIncoming ?? 0)
         : (summary?.pendingOutgoing ?? 0);
 
-    void backToGrade() => _select(0);
-
     final tabs = <_Tab>[
       if (user.isFarmer) ...[
-        const _Tab('Grade', Icons.document_scanner_outlined, UploadScreen()),
-        _Tab(
+        const _Tab(
+          'Grade',
+          Icons.add_a_photo_outlined,
+          UploadScreen(),
+          sidebarIcon: Icons.document_scanner_outlined,
+        ),
+        const _Tab(
           'Access',
-          Icons.lock_outline,
-          AccessScreen(onBackToGrade: backToGrade),
+          Icons.lock_person_outlined,
+          AccessScreen(),
+          sidebarIcon: Icons.lock_outline,
           showAccessBadge: true,
         ),
-        _Tab(
+        const _Tab(
           'History',
-          Icons.history,
-          HistoryScreen(onBackToGrade: backToGrade),
+          Icons.inventory_2_outlined,
+          HistoryScreen(),
+          sidebarIcon: Icons.history,
         ),
       ] else ...[
-        const _Tab('Scan', Icons.document_scanner_outlined, UploadScreen()),
-        _Tab(
+        const _Tab(
+          'Scan',
+          Icons.add_a_photo_outlined,
+          UploadScreen(),
+          sidebarIcon: Icons.document_scanner_outlined,
+        ),
+        const _Tab(
           'Farmers',
           Icons.agriculture_outlined,
-          AccessScreen(onBackToGrade: backToGrade),
+          AccessScreen(),
+          sidebarIcon: Icons.lock_outline,
           showAccessBadge: true,
         ),
-        _Tab(
+        const _Tab(
           'Gradings',
-          Icons.history,
-          HistoryScreen(onBackToGrade: backToGrade),
+          Icons.inventory_2_outlined,
+          HistoryScreen(),
+          sidebarIcon: Icons.history,
         ),
       ],
-      _Tab(
+      const _Tab(
         'Profile',
         Icons.person_outline,
-        ProfileScreen(onBackToGrade: backToGrade),
+        ProfileScreen(),
+        sidebarIcon: Icons.person_outline,
       ),
     ];
     final index = _index.clamp(0, tabs.length - 1);
@@ -96,26 +114,36 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= KopraBreakpoints.medium;
         final extended = constraints.maxWidth >= KopraBreakpoints.wide;
-        final showTagline = constraints.maxWidth >= 760;
 
         return Scaffold(
-          backgroundColor: KopraPalette.canvas,
           appBar: AppBar(
-            titleSpacing: 24,
-            backgroundColor: KopraPalette.warmPaper,
-            title: const KopraBrandLockup(),
+            title: Row(
+              children: [
+                const Flexible(child: BrandHeader(compact: true)),
+                if (useRail && constraints.maxWidth >= 760) ...[
+                  const SizedBox(width: KopraSpace.lg),
+                  Container(width: 1, height: 22, color: KopraPalette.line),
+                  const SizedBox(width: KopraSpace.lg),
+                  Flexible(
+                    child: Text(
+                      tabs[index].label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: KopraPalette.muted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
             actions: [
-              if (showTagline)
-                Text(
-                  'Made for a better harvest',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: KopraPalette.muted,
-                        fontSize: 13.5,
-                      ),
-                ),
-              SizedBox(width: showTagline ? 20 : 0),
-              RolePill(role: user.role),
-              const SizedBox(width: 20),
+              _RoleChip(
+                isFarmer: user.isFarmer,
+                compact: constraints.maxWidth < KopraBreakpoints.compact,
+              ),
+              const SizedBox(width: KopraSpace.lg),
             ],
           ),
           body: SafeArea(
@@ -142,11 +170,27 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ),
           bottomNavigationBar: useRail
               ? null
-              : _PhoneNavigationBar(
-                  index: index,
-                  tabs: tabs,
-                  pending: pending,
-                  onSelect: _select,
+              : NavigationBar(
+                  selectedIndex: index,
+                  animationDuration: const Duration(milliseconds: 240),
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final t in tabs)
+                      NavigationDestination(
+                        icon: _NavIcon(
+                          icon: t.icon,
+                          count: t.showAccessBadge ? pending : 0,
+                        ),
+                        selectedIcon: _NavIcon(
+                          icon: t.icon,
+                          count: t.showAccessBadge ? pending : 0,
+                        ),
+                        label: t.label,
+                        tooltip: t.showAccessBadge && pending > 0
+                            ? '$pending request${pending == 1 ? '' : 's'} waiting'
+                            : t.label,
+                      ),
+                  ],
                 ),
         );
       },
@@ -154,9 +198,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// Deep-leaf desktop workspace rail. A real [NavigationRail] keeps focus,
-/// keyboard and screen-reader behaviour, while the surrounding column adds the
-/// workspace label and the quiet closing note from the brand.
+/// Deep-leaf desktop workspace sidebar.
+///
+/// This is the only part of the redesigned shell kept: the original top bar,
+/// page content and phone bottom navigation are unchanged.
 class _WorkspaceSidebar extends StatelessWidget {
   const _WorkspaceSidebar({
     required this.extended,
@@ -233,16 +278,14 @@ class _WorkspaceSidebar extends StatelessWidget {
               destinations: [
                 for (var i = 0; i < tabs.length; i++)
                   NavigationRailDestination(
-                    icon: _NavIcon(
-                      icon: tabs[i].icon,
+                    icon: _SidebarNavIcon(
+                      icon: tabs[i].sidebarIcon ?? tabs[i].icon,
                       count: tabs[i].showAccessBadge ? pending : 0,
-                      onDark: true,
                     ),
-                    selectedIcon: _NavIcon(
-                      icon: tabs[i].icon,
+                    selectedIcon: _SidebarNavIcon(
+                      icon: tabs[i].sidebarIcon ?? tabs[i].icon,
                       count: tabs[i].showAccessBadge ? pending : 0,
                       selected: true,
-                      onDark: true,
                     ),
                     label: Text(tabs[i].label),
                   ),
@@ -300,69 +343,16 @@ class _SidebarClosingNote extends StatelessWidget {
   }
 }
 
-class _PhoneNavigationBar extends StatelessWidget {
-  const _PhoneNavigationBar({
-    required this.index,
-    required this.tabs,
-    required this.pending,
-    required this.onSelect,
-  });
-
-  final int index;
-  final List<_Tab> tabs;
-  final int pending;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: KopraPalette.warmPaper,
-        border: Border(top: BorderSide(color: KopraPalette.line)),
-      ),
-      child: NavigationBar(
-        backgroundColor: KopraPalette.warmPaper,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        height: 72,
-        selectedIndex: index,
-        animationDuration: const Duration(milliseconds: 240),
-        onDestinationSelected: onSelect,
-        destinations: [
-          for (final t in tabs)
-            NavigationDestination(
-              icon: _NavIcon(
-                icon: t.icon,
-                count: t.showAccessBadge ? pending : 0,
-              ),
-              selectedIcon: _NavIcon(
-                icon: t.icon,
-                count: t.showAccessBadge ? pending : 0,
-                selected: true,
-              ),
-              label: t.label,
-              tooltip: t.showAccessBadge && pending > 0
-                  ? '$pending request${pending == 1 ? '' : 's'} waiting'
-                  : t.label,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NavIcon extends StatelessWidget {
-  const _NavIcon({
+class _SidebarNavIcon extends StatelessWidget {
+  const _SidebarNavIcon({
     required this.icon,
     required this.count,
     this.selected = false,
-    this.onDark = false,
   });
 
   final IconData icon;
   final int count;
   final bool selected;
-  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -391,8 +381,27 @@ class _NavIcon extends StatelessWidget {
     if (count <= 0) return child;
     return Badge(
       label: Text('$count'),
-      backgroundColor: onDark ? KopraPalette.sunshine : KopraPalette.danger,
-      textColor: onDark ? KopraPalette.leafDeep : KopraPalette.paper,
+      backgroundColor: KopraPalette.sunshine,
+      textColor: KopraPalette.leafDeep,
+      child: child,
+    );
+  }
+}
+
+class _NavIcon extends StatelessWidget {
+  const _NavIcon({required this.icon, required this.count});
+
+  final IconData icon;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Icon(icon);
+    if (count <= 0) return child;
+    return Badge(
+      label: Text('$count'),
+      backgroundColor: KopraPalette.danger,
+      textColor: KopraPalette.paper,
       child: child,
     );
   }
@@ -407,11 +416,6 @@ class _TabBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduceMotion) {
-      return KeyedSubtree(key: ValueKey(index), child: child);
-    }
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 240),
       switchInCurve: Curves.easeOutCubic,
@@ -427,6 +431,56 @@ class _TabBody extends StatelessWidget {
         );
       },
       child: KeyedSubtree(key: ValueKey(index), child: child),
+    );
+  }
+}
+
+class _RoleChip extends StatelessWidget {
+  const _RoleChip({required this.isFarmer, this.compact = false});
+
+  final bool isFarmer;
+
+  /// Phones show only the role icon so the title keeps its space; the tooltip and
+  /// semantics label still explain the role.
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = isFarmer ? 'Signed in as a farmer' : 'Signed in as a buyer';
+    final chip = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 11,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: KopraPalette.leafTint,
+        borderRadius: BorderRadius.circular(KopraRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isFarmer ? Icons.agriculture_outlined : Icons.storefront_outlined,
+            size: 16,
+            color: KopraPalette.leaf,
+          ),
+          if (!compact) ...[
+            const SizedBox(width: 6),
+            Text(
+              isFarmer ? 'Farmer' : 'Buyer',
+              style: const TextStyle(
+                color: KopraPalette.leafDark,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return Tooltip(
+      message: label,
+      child: Semantics(label: label, child: chip),
     );
   }
 }

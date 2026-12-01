@@ -16,11 +16,7 @@ import 'result_screen.dart';
 /// (private to them) and records from farmers who approved their access. The API keeps
 /// the two scopes apart, and the photos stay protected too.
 class HistoryScreen extends ConsumerStatefulWidget {
-  const HistoryScreen({super.key, this.onBackToGrade});
-
-  /// Optional shortcut back to the Grade/Scan destination. Null when the screen
-  /// is rendered on its own (for example in a widget test).
-  final VoidCallback? onBackToGrade;
+  const HistoryScreen({super.key});
 
   @override
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
@@ -69,30 +65,21 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   PageHeader(
-                    eyebrow: 'A clearer look at your harvest',
-                    title: !isBuyer
-                        ? 'History'
+                    eyebrow: !isBuyer
+                        ? 'Records'
                         : own
-                            ? 'My copra scans'
-                            : 'Shared copra gradings',
+                        ? 'My scans'
+                        : 'Shared with you',
+                    title: !isBuyer
+                        ? 'Your grading history'
+                        : own
+                        ? 'My copra scans'
+                        : 'Shared copra gradings',
                     subtitle: !isBuyer
                         ? 'Every sample you have graded, newest first.'
                         : own
-                            ? 'Photos you scanned yourself. Only you can see these records.'
-                            : 'Only records from farmers who approved your access request.',
-                    actions: widget.onBackToGrade == null
-                        ? null
-                        : OutlinedButton.icon(
-                            onPressed: widget.onBackToGrade,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 44),
-                            ),
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Back to Grade'),
-                          ),
+                        ? 'Photos you scanned yourself. Only you can see these records.'
+                        : 'Only records from farmers who approved your access request.',
                   ),
                   if (isBuyer) ...[
                     const SizedBox(height: KopraSpace.md),
@@ -111,9 +98,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       ],
                       selected: {scope},
                       showSelectedIcon: false,
-                      onSelectionChanged: (value) => ref
-                          .read(historyScopeProvider.notifier)
-                          .state = value.first,
+                      onSelectionChanged: (value) =>
+                          ref.read(historyScopeProvider.notifier).state =
+                              value.first,
                     ),
                   ],
                   const SizedBox(height: KopraSpace.md),
@@ -123,7 +110,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     rangeLabel: state.range == null
                         ? 'Any date'
                         : '${day.format(state.range?.start ?? DateTime.now())} – '
-                            '${day.format(state.range?.end ?? DateTime.now())}',
+                              '${day.format(state.range?.end ?? DateTime.now())}',
                     onPickRange: () => _pickRange(state),
                   ),
                   if (state.error != null && state.items.isNotEmpty) ...[

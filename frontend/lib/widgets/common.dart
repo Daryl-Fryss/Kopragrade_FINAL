@@ -52,11 +52,10 @@ class PageHeader extends StatelessWidget {
           Text(
             eyebrow!.toUpperCase(),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: KopraPalette.leaf,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  letterSpacing: 0.9,
-                ),
+              color: KopraPalette.leaf,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
           ),
           const SizedBox(height: KopraSpace.xs),
         ],
@@ -66,8 +65,8 @@ class PageHeader extends StatelessWidget {
           Text(
             subtitle!,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: KopraPalette.muted,
-                ),
+              color: KopraPalette.muted,
+            ),
           ),
         ],
       ],
@@ -177,25 +176,25 @@ class NoticeBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, tint, icon) = switch (tone) {
       NoticeTone.info => (
-          KopraPalette.leaf,
-          KopraPalette.leafTint,
-          Icons.info_outline,
-        ),
+        KopraPalette.leaf,
+        KopraPalette.leafTint,
+        Icons.info_outline,
+      ),
       NoticeTone.success => (
-          KopraPalette.leaf,
-          KopraPalette.leafTint,
-          Icons.check_circle_outline,
-        ),
+        KopraPalette.leaf,
+        KopraPalette.leafTint,
+        Icons.check_circle_outline,
+      ),
       NoticeTone.warning => (
-          KopraPalette.amber,
-          KopraPalette.amberTint,
-          Icons.warning_amber_rounded,
-        ),
+        KopraPalette.amber,
+        KopraPalette.amberTint,
+        Icons.warning_amber_rounded,
+      ),
       NoticeTone.error => (
-          KopraPalette.danger,
-          KopraPalette.dangerTint,
-          Icons.error_outline,
-        ),
+        KopraPalette.danger,
+        KopraPalette.dangerTint,
+        Icons.error_outline,
+      ),
     };
     return Semantics(
       liveRegion: true,
@@ -290,7 +289,7 @@ class StatusPill extends StatelessWidget {
             label,
             style: TextStyle(
               color: color,
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -345,8 +344,8 @@ class EmptyState extends StatelessWidget {
                   message!,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: KopraPalette.muted,
-                      ),
+                    color: KopraPalette.muted,
+                  ),
                 ),
               ],
               if (action != null) ...[
@@ -411,9 +410,7 @@ class AppNotification {
     Duration duration = const Duration(seconds: 4),
   }) {
     final messenger = appMessengerKey.currentState;
-    if (messenger == null) {
-      return; // no screen to show it on (for example in a test)
-    }
+    if (messenger == null) return; // no screen to show it on (for example in a test)
     // Floating notifications stay a readable width on large screens instead of
     // stretching across the whole desktop window.
     final media = MediaQuery.maybeOf(messenger.context);
@@ -454,27 +451,27 @@ class AppNotification {
       show(message, kind: NotificationKind.info);
 
   static void warning(String message) => show(
-        message,
-        kind: NotificationKind.warning,
-        duration: const Duration(seconds: 5),
-      );
+    message,
+    kind: NotificationKind.warning,
+    duration: const Duration(seconds: 5),
+  );
 
   static void error(String message) =>
       show(message, kind: NotificationKind.error);
 
   static Color _background(NotificationKind kind) => switch (kind) {
-        NotificationKind.success => KopraPalette.leaf,
-        NotificationKind.info => KopraPalette.ink,
-        NotificationKind.warning => KopraPalette.amber,
-        NotificationKind.error => KopraPalette.danger,
-      };
+    NotificationKind.success => KopraPalette.leaf,
+    NotificationKind.info => KopraPalette.ink,
+    NotificationKind.warning => KopraPalette.amber,
+    NotificationKind.error => KopraPalette.danger,
+  };
 
   static IconData _icon(NotificationKind kind) => switch (kind) {
-        NotificationKind.success => Icons.check_circle_outline,
-        NotificationKind.info => Icons.info_outline,
-        NotificationKind.warning => Icons.warning_amber_rounded,
-        NotificationKind.error => Icons.error_outline,
-      };
+    NotificationKind.success => Icons.check_circle_outline,
+    NotificationKind.info => Icons.info_outline,
+    NotificationKind.warning => Icons.warning_amber_rounded,
+    NotificationKind.error => Icons.error_outline,
+  };
 }
 
 class GradeBadge extends StatelessWidget {
@@ -523,9 +520,9 @@ class CopraArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        dimension: size,
-        child: CustomPaint(painter: _CopraPainter()),
-      );
+    dimension: size,
+    child: CustomPaint(painter: _CopraPainter()),
+  );
 }
 
 class _CopraPainter extends CustomPainter {
@@ -598,9 +595,9 @@ class BrandHeader extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
             ),
           ),
         ],
@@ -616,186 +613,10 @@ class BrandHeader extends StatelessWidget {
           'Copra drying quality, graded with care.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: KopraPalette.muted,
-              ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The KopraGrade lockup used by the after-login shell: a circular agricultural
-/// mark beside the two-tone wordmark. The light version sits on warm paper; the
-/// dark version sits on the leaf sidebar.
-class KopraBrandLockup extends StatelessWidget {
-  const KopraBrandLockup({
-    super.key,
-    this.fontSize = 22,
-    this.markSize = 40,
-    this.onDark = false,
-  });
-
-  final double fontSize;
-  final double markSize;
-  final bool onDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final markColor = onDark ? KopraPalette.sunshine : KopraPalette.leaf;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: markSize,
-          height: markSize,
-          decoration: BoxDecoration(
-            color: onDark
-                ? KopraPalette.paper.withAlpha(20)
-                : KopraPalette.leafTint,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: onDark
-                  ? KopraPalette.paper.withAlpha(34)
-                  : KopraPalette.leaf.withAlpha(30),
-            ),
-          ),
-          child: Icon(
-            Icons.eco_outlined,
-            size: markSize * 0.5,
-            color: markColor,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: 'Kopra',
-                  style: TextStyle(
-                    color: onDark ? KopraPalette.paper : KopraPalette.ink,
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.7,
-                    height: 1.1,
-                  ),
-                ),
-                TextSpan(
-                  text: 'Grade',
-                  style: TextStyle(
-                    color: onDark ? KopraPalette.sunshine : KopraPalette.amber,
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.7,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            color: KopraPalette.muted,
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The small role pill in the top bar and on the profile header.
-class RolePill extends StatelessWidget {
-  const RolePill({
-    super.key,
-    required this.role,
-    this.onDark = false,
-  });
-
-  /// The real account role ('farmer' or 'buyer').
-  final String role;
-  final bool onDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final farmer = role == 'farmer';
-    final label = farmer ? 'Farmer' : 'Buyer';
-    final foreground = onDark ? KopraPalette.paper : KopraPalette.leafDark;
-    return Semantics(
-      label: 'Signed in as a $label',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        decoration: BoxDecoration(
-          color:
-              onDark ? KopraPalette.paper.withAlpha(18) : KopraPalette.leafTint,
-          borderRadius: BorderRadius.circular(KopraRadius.pill),
-          border: Border.all(
-            color: onDark
-                ? KopraPalette.paper.withAlpha(36)
-                : KopraPalette.leaf.withAlpha(28),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              farmer ? Icons.agriculture_outlined : Icons.storefront_outlined,
-              size: 16,
-              color: onDark ? KopraPalette.sunshine : KopraPalette.leaf,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: foreground,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A quiet outlined pill for supporting labels, for example
-/// "One photo. Clearer quality." on the grade heading.
-class OutlinePill extends StatelessWidget {
-  const OutlinePill({
-    super.key,
-    required this.label,
-    this.icon,
-    this.color = KopraPalette.leaf,
-  });
-
-  final String label;
-  final IconData? icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-      decoration: BoxDecoration(
-        color: KopraPalette.paper,
-        borderRadius: BorderRadius.circular(KopraRadius.pill),
-        border: Border.all(color: color.withAlpha(72)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -817,9 +638,9 @@ class SectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PageHeader(
-        title: title,
-        subtitle: subtitle,
-        eyebrow: eyebrow,
-        actions: actions,
-      );
+    title: title,
+    subtitle: subtitle,
+    eyebrow: eyebrow,
+    actions: actions,
+  );
 }

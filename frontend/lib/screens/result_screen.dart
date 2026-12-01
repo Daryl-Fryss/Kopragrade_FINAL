@@ -193,12 +193,11 @@ class ResultScreen extends ConsumerWidget {
             return LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= 880;
-                final compact = constraints.maxWidth < 600;
                 return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 16 : KopraSpace.xl,
-                    compact ? 20 : KopraSpace.lg,
-                    compact ? 16 : KopraSpace.xl,
+                  padding: const EdgeInsets.fromLTRB(
+                    KopraSpace.xl,
+                    KopraSpace.lg,
+                    KopraSpace.xl,
                     KopraSpace.xxl,
                   ),
                   child: Center(
@@ -207,11 +206,16 @@ class ResultScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          PageHeader(
-                            eyebrow: 'A clearer look at your harvest',
-                            title: 'Result for this sample',
-                            subtitle: 'Sample ${g.sampleCode}',
+                          Text(
+                            'Sample ${g.sampleCode}',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          const SizedBox(height: KopraSpace.xs),
+                          Text(
+                            'Result for this sample',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: KopraSpace.xl),
                           if (wide)
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,8 +276,8 @@ class _MetaRow extends StatelessWidget {
                 Text(
                   value,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),

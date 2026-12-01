@@ -106,9 +106,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Text(
                     'Welcome',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontSize: 30,
-                          letterSpacing: -0.8,
-                        ),
+                      fontSize: 30,
+                      letterSpacing: -0.8,
+                    ),
                   ),
                   const SizedBox(width: KopraSpace.sm),
                   const _WavingHand(),
@@ -118,9 +118,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Text(
                 'Sign in to manage your copra samples and shared gradings.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: KopraPalette.muted,
-                      height: 1.5,
-                    ),
+                  color: KopraPalette.muted,
+                  height: 1.5,
+                ),
               ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 200),
@@ -174,50 +174,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Row(
                 children: [
                   SizedBox(
-                    width: 44,
-                    height: 44,
+                    width: 22,
+                    height: 22,
                     child: Checkbox(
                       value: _remember,
                       onChanged: _busy ? null : _toggleRemember,
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       visualDensity: VisualDensity.compact,
                     ),
                   ),
                   const SizedBox(width: KopraSpace.sm),
                   Expanded(
                     child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
                       onTap: _busy ? null : _toggleRemember,
-                      child: SizedBox(
-                        height: 44,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Remember my email',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: KopraPalette.muted),
-                          ),
+                      child: Text(
+                        'Remember my email',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: KopraPalette.muted,
                         ),
                       ),
                     ),
                   ),
                   TextButton(
-                    onPressed:
-                        _busy ? null : () => showForgotPasswordDialog(context),
+                    onPressed: _busy
+                        ? null
+                        : () => showForgotPasswordDialog(context),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 6),
-                      minimumSize: const Size(0, 44),
+                      minimumSize: const Size(0, 36),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: const Text('Forgot password?'),
                   ),
                 ],
               ),
-              const SizedBox(height: KopraSpace.sm),
+              const SizedBox(height: KopraSpace.md),
               FilledButton(
                 onPressed: _busy ? null : _submit,
                 style: FilledButton.styleFrom(
@@ -272,11 +265,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: _busy
                     ? null
                     : () => Navigator.of(context).push(
-                          kopraPageRoute(
-                            const RegisterScreen(),
-                            style: KopraRouteStyle.slideRight,
-                          ),
+                        kopraPageRoute(
+                          const RegisterScreen(),
+                          style: KopraRouteStyle.slideRight,
                         ),
+                      ),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),
                   shape: RoundedRectangleBorder(

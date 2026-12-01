@@ -80,8 +80,7 @@ class _ForgotPasswordDialogState extends ConsumerState<ForgotPasswordDialog> {
           .resetPassword(token: _code.text, newPassword: _password.text);
       if (!mounted) return;
       Navigator.of(context).pop();
-      AppNotification.success(
-          'Password updated. Sign in with your new password.');
+      AppNotification.success('Password updated. Sign in with your new password.');
     } catch (e) {
       if (mounted) setState(() => _error = ApiException.from(e).message);
     } finally {
@@ -259,58 +258,56 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
       title: const Text('Change password'),
       content: SizedBox(
         width: 380,
-        child: SingleChildScrollView(
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Enter your current password, then choose a new one. You will '
-                  'be signed out and will use the new password next time.',
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Enter your current password, then choose a new one. You will '
+                'be signed out and will use the new password next time.',
+              ),
+              const SizedBox(height: KopraSpace.lg),
+              TextFormField(
+                controller: _current,
+                autofocus: true,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Current password',
+                  prefixIcon: Icon(Icons.lock_outline),
                 ),
-                const SizedBox(height: KopraSpace.lg),
-                TextFormField(
-                  controller: _current,
-                  autofocus: true,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Current password',
-                    prefixIcon: Icon(Icons.lock_outline),
-                  ),
-                  validator: (v) => (v == null || v.isEmpty)
-                      ? 'Enter your current password.'
-                      : null,
+                validator: (v) => (v == null || v.isEmpty)
+                    ? 'Enter your current password.'
+                    : null,
+              ),
+              const SizedBox(height: KopraSpace.md),
+              TextFormField(
+                controller: _password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New password',
+                  prefixIcon: Icon(Icons.lock_reset),
                 ),
+                validator: validatePassword,
+              ),
+              const SizedBox(height: KopraSpace.md),
+              TextFormField(
+                controller: _confirm,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Confirm new password',
+                  prefixIcon: Icon(Icons.lock_reset),
+                ),
+                validator: (v) => validateConfirmPassword(v, _password.text),
+              ),
+              if (_error != null) ...[
                 const SizedBox(height: KopraSpace.md),
-                TextFormField(
-                  controller: _password,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'New password',
-                    prefixIcon: Icon(Icons.lock_reset),
-                  ),
-                  validator: validatePassword,
+                Text(
+                  _error ?? '',
+                  style: const TextStyle(color: KopraPalette.danger),
                 ),
-                const SizedBox(height: KopraSpace.md),
-                TextFormField(
-                  controller: _confirm,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Confirm new password',
-                    prefixIcon: Icon(Icons.lock_reset),
-                  ),
-                  validator: (v) => validateConfirmPassword(v, _password.text),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: KopraSpace.md),
-                  Text(
-                    _error ?? '',
-                    style: const TextStyle(color: KopraPalette.danger),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       ),
