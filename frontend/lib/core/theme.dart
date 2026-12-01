@@ -26,6 +26,18 @@ abstract final class KopraPalette {
   static const scanBackground = Color(0xFF0E1A15);
   static const scanScrim = Color(0xB30E1A15);
   static const scanHighlight = Color(0xFFA8DB91);
+
+  // After-login workspace: deep leaf sidebar, warm white top bar and soft
+  // educational tints for the drying-quality guide.
+  static const sidebar = Color(0xFF1D4A36);
+  static const sidebarActive = Color(0xFF2D6750);
+  static const sidebarInk = Color(0xFFEAF3EC);
+  static const oliveLine = Color(0xFFDDE6D9);
+  static const warmPaper = Color(0xFFFDFDFB);
+  static const wellDriedTint = Color(0xFFE5F1E7);
+  static const moderateTint = Color(0xFFFCF0D2);
+  static const poorTint = Color(0xFFFBE8E3);
+  static const exampleTint = Color(0xFFF2F4EF);
 }
 
 /// Shared spacing scale. Keeping gaps on this scale makes every screen line up.
@@ -43,44 +55,46 @@ abstract final class KopraRadius {
   static const sm = 8.0;
   static const md = 10.0;
   static const lg = 12.0;
+  static const xl = 18.0;
+  static const xxl = 24.0;
   static const pill = 999.0;
 }
 
 /// Responsive breakpoints used by the shell and by two-column page layouts.
 abstract final class KopraBreakpoints {
   static const compact = 600.0; // phone
-  static const medium = 900.0; // tablet / small laptop
-  static const wide = 1200.0; // desktop with an extended navigation rail
+  static const medium = 900.0; // tablet / small laptop: navigation rail
+  static const wide =
+      1100.0; // enough room for the full 216 px workspace sidebar
 }
 
 const Color kopraGreen = KopraPalette.leaf;
 
 ThemeData buildTheme() {
-  final scheme =
-      ColorScheme.fromSeed(
-        seedColor: KopraPalette.leaf,
-        brightness: Brightness.light,
-      ).copyWith(
-        primary: KopraPalette.leaf,
-        onPrimary: KopraPalette.paper,
-        primaryContainer: KopraPalette.leafTint,
-        onPrimaryContainer: KopraPalette.leafDark,
-        secondary: KopraPalette.amber,
-        onSecondary: KopraPalette.paper,
-        secondaryContainer: KopraPalette.amberTint,
-        onSecondaryContainer: KopraPalette.ink,
-        surface: KopraPalette.paper,
-        onSurface: KopraPalette.ink,
-        onSurfaceVariant: KopraPalette.muted,
-        surfaceContainerLowest: KopraPalette.paper,
-        surfaceContainerLow: KopraPalette.canvas,
-        surfaceContainer: KopraPalette.surfaceMuted,
-        outline: KopraPalette.muted,
-        outlineVariant: KopraPalette.line,
-        error: KopraPalette.danger,
-        errorContainer: KopraPalette.dangerTint,
-        onErrorContainer: KopraPalette.danger,
-      );
+  final scheme = ColorScheme.fromSeed(
+    seedColor: KopraPalette.leaf,
+    brightness: Brightness.light,
+  ).copyWith(
+    primary: KopraPalette.leaf,
+    onPrimary: KopraPalette.paper,
+    primaryContainer: KopraPalette.leafTint,
+    onPrimaryContainer: KopraPalette.leafDark,
+    secondary: KopraPalette.amber,
+    onSecondary: KopraPalette.paper,
+    secondaryContainer: KopraPalette.amberTint,
+    onSecondaryContainer: KopraPalette.ink,
+    surface: KopraPalette.paper,
+    onSurface: KopraPalette.ink,
+    onSurfaceVariant: KopraPalette.muted,
+    surfaceContainerLowest: KopraPalette.paper,
+    surfaceContainerLow: KopraPalette.canvas,
+    surfaceContainer: KopraPalette.surfaceMuted,
+    outline: KopraPalette.muted,
+    outlineVariant: KopraPalette.line,
+    error: KopraPalette.danger,
+    errorContainer: KopraPalette.dangerTint,
+    onErrorContainer: KopraPalette.danger,
+  );
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -165,14 +179,15 @@ ThemeData buildTheme() {
         )
         .apply(letterSpacingDelta: 0),
     appBarTheme: const AppBarTheme(
-      backgroundColor: KopraPalette.canvas,
+      backgroundColor: KopraPalette.warmPaper,
       foregroundColor: KopraPalette.ink,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
       elevation: 0,
       scrolledUnderElevation: 0,
-      toolbarHeight: 64,
-      titleSpacing: 20,
+      toolbarHeight: 72,
+      titleSpacing: 24,
+      shape: Border(bottom: BorderSide(color: KopraPalette.line)),
       iconTheme: IconThemeData(color: KopraPalette.ink, size: 22),
       titleTextStyle: TextStyle(
         fontSize: 19,
@@ -236,6 +251,7 @@ ThemeData buildTheme() {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: KopraPalette.leaf,
+        minimumSize: const Size(0, 44),
         shape: shape,
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
@@ -351,6 +367,7 @@ ThemeData buildTheme() {
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: KopraPalette.ink,
+        minimumSize: const Size(44, 44),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(KopraRadius.sm)),
         ),
@@ -367,6 +384,7 @@ ThemeData buildTheme() {
         selectedBackgroundColor: KopraPalette.leafTint,
         selectedForegroundColor: KopraPalette.leafDark,
         foregroundColor: KopraPalette.ink,
+        minimumSize: const Size(0, 44),
         side: const BorderSide(color: KopraPalette.strongLine),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(KopraRadius.md)),
@@ -385,13 +403,13 @@ ThemeData buildTheme() {
 }
 
 Color gradeColor(String grade) => switch (grade) {
-  'Well-Dried' => KopraPalette.leaf,
-  'Moderately Dried' => KopraPalette.amber,
-  _ => KopraPalette.danger,
-};
+      'Well-Dried' => KopraPalette.leaf,
+      'Moderately Dried' => KopraPalette.amber,
+      _ => KopraPalette.danger,
+    };
 
 IconData gradeIcon(String grade) => switch (grade) {
-  'Well-Dried' => Icons.check_circle_outline_rounded,
-  'Moderately Dried' => Icons.wb_sunny_outlined,
-  _ => Icons.water_drop_outlined,
-};
+      'Well-Dried' => Icons.check_circle_outline_rounded,
+      'Moderately Dried' => Icons.wb_sunny_outlined,
+      _ => Icons.water_drop_outlined,
+    };

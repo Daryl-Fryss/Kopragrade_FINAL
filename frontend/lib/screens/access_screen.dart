@@ -13,13 +13,19 @@ import '../widgets/common.dart';
 
 /// Privacy entry point. Buyers request access here; farmers approve, reject and revoke it.
 class AccessScreen extends ConsumerWidget {
-  const AccessScreen({super.key});
+  const AccessScreen({super.key, this.onBackToGrade});
+
+  /// Optional shortcut back to the Grade/Scan destination. Null when the screen is
+  /// rendered on its own (for example in a widget test).
+  final VoidCallback? onBackToGrade;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
     if (user == null) return const SizedBox.shrink();
-    return user.isFarmer ? const _FarmerAccessView() : const _BuyerAccessView();
+    return user.isFarmer
+        ? _FarmerAccessView(onBackToGrade: onBackToGrade)
+        : _BuyerAccessView(onBackToGrade: onBackToGrade);
   }
 }
 
@@ -28,25 +34,25 @@ class AccessScreen extends ConsumerWidget {
 ({String label, Color color, IconData icon}) _statusStyle(String status) =>
     switch (status) {
       'approved' => (
-        label: 'Approved',
-        color: KopraPalette.leaf,
-        icon: Icons.verified_user_outlined,
-      ),
+          label: 'Approved',
+          color: KopraPalette.leaf,
+          icon: Icons.verified_user_outlined,
+        ),
       'pending' => (
-        label: 'Pending',
-        color: KopraPalette.amber,
-        icon: Icons.hourglass_top_rounded,
-      ),
+          label: 'Pending',
+          color: KopraPalette.amber,
+          icon: Icons.hourglass_top_rounded,
+        ),
       'rejected' => (
-        label: 'Rejected',
-        color: KopraPalette.danger,
-        icon: Icons.block_outlined,
-      ),
+          label: 'Rejected',
+          color: KopraPalette.danger,
+          icon: Icons.block_outlined,
+        ),
       _ => (
-        label: 'Revoked',
-        color: KopraPalette.muted,
-        icon: Icons.link_off,
-      ),
+          label: 'Revoked',
+          color: KopraPalette.muted,
+          icon: Icons.link_off,
+        ),
     };
 
 class _StatusChip extends StatelessWidget {
@@ -71,11 +77,8 @@ class _Initials extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parts = name.trim().split(RegExp(r'\s+'));
-    final initials = parts
-        .take(2)
-        .map((p) => p.isEmpty ? '' : p[0])
-        .join()
-        .toUpperCase();
+    final initials =
+        parts.take(2).map((p) => p.isEmpty ? '' : p[0]).join().toUpperCase();
     return Container(
       height: 42,
       width: 42,
@@ -115,7 +118,7 @@ Future<bool> _confirm(
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            minimumSize: const Size(88, 40),
+            minimumSize: const Size(88, 44),
             backgroundColor: destructive ? KopraPalette.danger : null,
           ),
           onPressed: () => Navigator.pop(ctx, true),
@@ -128,28 +131,30 @@ Future<bool> _confirm(
 }
 
 Widget _errorView(Object error, VoidCallback retry) => Center(
-  child: Padding(
-    padding: const EdgeInsets.all(KopraSpace.xl),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ErrorBanner(ApiException.from(error).message),
-          const SizedBox(height: KopraSpace.lg),
-          OutlinedButton(onPressed: retry, child: const Text('Try again')),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(KopraSpace.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ErrorBanner(ApiException.from(error).message),
+              const SizedBox(height: KopraSpace.lg),
+              OutlinedButton(onPressed: retry, child: const Text('Try again')),
+            ],
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    );
 
 // ------------------------------------------------------------------ buyer view
 
 enum _BuyerTab { farmers, requests }
 
 class _BuyerAccessView extends ConsumerStatefulWidget {
-  const _BuyerAccessView();
+  const _BuyerAccessView({this.onBackToGrade});
+
+  final VoidCallback? onBackToGrade;
 
   @override
   ConsumerState<_BuyerAccessView> createState() => _BuyerAccessViewState();
@@ -217,10 +222,13 @@ class _BuyerAccessViewState extends ConsumerState<_BuyerAccessView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const PageHeader(
-                  eyebrow: 'Privacy',
+                PageHeader(
+                  eyebrow: 'A clearer look at your harvest',
                   title: 'Farmer access',
                   subtitle: 'Copra records are private. Ask a farmer first.',
+                  actions: widget.onBackToGrade == null
+                      ? null
+                      : _BackToGradeAction(widget.onBackToGrade!),
                 ),
                 const SizedBox(height: KopraSpace.lg),
                 SegmentedButton<_BuyerTab>(
@@ -290,9 +298,7 @@ class _BuyerAccessViewState extends ConsumerState<_BuyerAccessView> {
           ),
         ),
         Expanded(
-          child: ref
-              .watch(farmerDirectoryProvider(_query))
-              .when(
+          child: ref.watch(farmerDirectoryProvider(_query)).when(
                 loading: () => const LoadingState(label: 'Loading farmers…'),
                 error: (e, _) => _errorView(
                   e,
@@ -336,8 +342,7 @@ class _BuyerAccessViewState extends ConsumerState<_BuyerAccessView> {
                               const SizedBox(width: KopraSpace.md),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       farmer.name,
@@ -371,7 +376,7 @@ class _BuyerAccessViewState extends ConsumerState<_BuyerAccessView> {
                               else
                                 FilledButton(
                                   style: FilledButton.styleFrom(
-                                    minimumSize: const Size(0, 40),
+                                    minimumSize: const Size(0, 44),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 14,
                                     ),
@@ -380,9 +385,8 @@ class _BuyerAccessViewState extends ConsumerState<_BuyerAccessView> {
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  onPressed: busy
-                                      ? null
-                                      : () => _ask(service, farmer),
+                                  onPressed:
+                                      busy ? null : () => _ask(service, farmer),
                                   child: busy
                                       ? const SizedBox(
                                           height: 16,
@@ -411,9 +415,7 @@ class _BuyerAccessViewState extends ConsumerState<_BuyerAccessView> {
   }
 
   Widget _requests() {
-    return ref
-        .watch(myRequestsProvider)
-        .when(
+    return ref.watch(myRequestsProvider).when(
           loading: () => const LoadingState(label: 'Loading requests…'),
           error: (e, _) =>
               _errorView(e, () => ref.invalidate(myRequestsProvider)),
@@ -497,7 +499,7 @@ class _RequestDialogState extends State<_RequestDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
+          style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
           onPressed: () => Navigator.pop(context, _message.text.trim()),
           child: const Text('Send request'),
         ),
@@ -511,7 +513,9 @@ class _RequestDialogState extends State<_RequestDialog> {
 enum _FarmerTab { requests, buyers }
 
 class _FarmerAccessView extends ConsumerStatefulWidget {
-  const _FarmerAccessView();
+  const _FarmerAccessView({this.onBackToGrade});
+
+  final VoidCallback? onBackToGrade;
 
   @override
   ConsumerState<_FarmerAccessView> createState() => _FarmerAccessViewState();
@@ -598,11 +602,14 @@ class _FarmerAccessViewState extends ConsumerState<_FarmerAccessView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const PageHeader(
-                  eyebrow: 'Privacy',
+                PageHeader(
+                  eyebrow: 'A clearer look at your harvest',
                   title: 'Buyer access',
                   subtitle:
                       'You decide who can see your copra samples and results.',
+                  actions: widget.onBackToGrade == null
+                      ? null
+                      : _BackToGradeAction(widget.onBackToGrade!),
                 ),
                 const SizedBox(height: KopraSpace.md),
                 _SummaryStrip(
@@ -646,9 +653,7 @@ class _FarmerAccessViewState extends ConsumerState<_FarmerAccessView> {
   }
 
   Widget _incoming() {
-    return ref
-        .watch(incomingRequestsProvider)
-        .when(
+    return ref.watch(incomingRequestsProvider).when(
           loading: () => const LoadingState(label: 'Loading requests…'),
           error: (e, _) =>
               _errorView(e, () => ref.invalidate(incomingRequestsProvider)),
@@ -681,9 +686,8 @@ class _FarmerAccessViewState extends ConsumerState<_FarmerAccessView> {
                     request,
                     isBuyer: false,
                     busy: busy,
-                    onApprove: request.isPending
-                        ? () => _decide(request, true)
-                        : null,
+                    onApprove:
+                        request.isPending ? () => _decide(request, true) : null,
                     onReject: request.isPending
                         ? () => _decide(request, false)
                         : null,
@@ -696,10 +700,9 @@ class _FarmerAccessViewState extends ConsumerState<_FarmerAccessView> {
   }
 
   Widget _buyers() {
-    return ref
-        .watch(authorizedBuyersProvider)
-        .when(
-          loading: () => const LoadingState(label: 'Loading authorized buyers…'),
+    return ref.watch(authorizedBuyersProvider).when(
+          loading: () =>
+              const LoadingState(label: 'Loading authorized buyers…'),
           error: (e, _) =>
               _errorView(e, () => ref.invalidate(authorizedBuyersProvider)),
           data: (page) {
@@ -840,11 +843,11 @@ class _SummaryStrip extends StatelessWidget {
                         value,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: color,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: color,
+                                  fontWeight: FontWeight.w800,
+                                ),
                       ),
                       Text(
                         label,
@@ -998,6 +1001,24 @@ class _RequestCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// A small, optional shortcut used by the after-login shell. The screen keeps
+/// working without it when rendered on its own.
+class _BackToGradeAction extends StatelessWidget {
+  const _BackToGradeAction(this.onPressed);
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+      icon: const Icon(Icons.arrow_back_rounded, size: 18),
+      label: const Text('Back to Grade'),
     );
   }
 }

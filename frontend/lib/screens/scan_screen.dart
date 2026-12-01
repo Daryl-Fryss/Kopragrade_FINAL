@@ -206,13 +206,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       return (
         message:
             'Camera access is turned off for KopraGrade. Turn it on in your phone settings, '
-            'or upload a photo instead.',
+                'or upload a photo instead.',
         canRetry: true,
       );
     }
     if (code.contains('restricted')) {
       return (
-        message: 'Camera access is restricted on this device. You can upload a photo instead.',
+        message:
+            'Camera access is restricted on this device. You can upload a photo instead.',
         canRetry: false,
       );
     }
@@ -220,30 +221,35 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         code.contains('permission') ||
         code.contains('notallowed')) {
       return (
-        message: 'Camera permission is required for scanning. You can also upload a photo instead.',
+        message:
+            'Camera permission is required for scanning. You can also upload a photo instead.',
         canRetry: true,
       );
     }
     if (code.contains('notreadable') || code.contains('inuse')) {
       return (
-        message: 'The camera is busy. Close other apps that use the camera and try again.',
+        message:
+            'The camera is busy. Close other apps that use the camera and try again.',
         canRetry: true,
       );
     }
     if (code.contains('notfound') || code.contains('nocamera')) {
       return (
-        message: 'No camera was found on this device. You can upload a photo instead.',
+        message:
+            'No camera was found on this device. You can upload a photo instead.',
         canRetry: false,
       );
     }
     if (code.contains('security')) {
       return (
-        message: 'The browser only allows the camera on a secure (HTTPS) page. You can upload a photo instead.',
+        message:
+            'The browser only allows the camera on a secure (HTTPS) page. You can upload a photo instead.',
         canRetry: false,
       );
     }
     return (
-      message: 'The camera could not be started. Please try again, or upload a photo instead.',
+      message:
+          'The camera could not be started. Please try again, or upload a photo instead.',
       canRetry: true,
     );
   }
@@ -286,9 +292,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       height: image.height,
       bytesPerRow: plane.bytesPerRow,
       bytesPerPixel: plane.bytesPerPixel ?? (isBgra ? 4 : 1),
-      channelOffset: isBgra
-          ? 1
-          : 0, // green channel is close enough to brightness
+      channelOffset:
+          isBgra ? 1 : 0, // green channel is close enough to brightness
     );
     if (samples == null) return;
 
@@ -355,9 +360,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     int? gradingId;
     ApiException? failure;
     try {
-      final grading = await ref
-          .read(gradingServiceProvider)
-          .upload(bytes, kind);
+      final grading =
+          await ref.read(gradingServiceProvider).upload(bytes, kind);
       gradingId = grading.id;
     } catch (e) {
       failure = ApiException.from(e);
@@ -418,14 +422,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _Phase.capturing => 'Capturing...',
       _Phase.grading => 'Grading...',
       _Phase.blocked => '',
-      _Phase.ready =>
-        !_autoAvailable
-            ? 'Tap Capture when the copra is inside the frame.'
-            : _autoPaused
-            ? 'Auto-scan is paused. Tap Capture to try again.'
-            : _reading.progress > 0
-            ? 'Hold steady...'
-            : 'Hold the camera steady over the copra, or tap Capture.',
+      _Phase.ready => !_autoAvailable
+          ? 'Tap Capture when the copra is inside the frame.'
+          : _autoPaused
+              ? 'Auto-scan is paused. Tap Capture to try again.'
+              : _reading.progress > 0
+                  ? 'Hold steady...'
+                  : 'Hold the camera steady over the copra, or tap Capture.',
     };
   }
 
@@ -436,7 +439,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       canPop: !busy, // do not walk away in the middle of a grading request
       child: Scaffold(
         backgroundColor: KopraPalette.scanBackground,
-        appBar: AppBar(title: const Text('Scan Copra')),
+        appBar: AppBar(
+          backgroundColor: KopraPalette.scanBackground,
+          foregroundColor: KopraPalette.paper,
+          surfaceTintColor: Colors.transparent,
+          shape: const Border(),
+          title: const Text('Scan Copra'),
+        ),
         body: SafeArea(
           child: _phase == _Phase.blocked
               ? _buildBlocked(context)
@@ -482,8 +491,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                     _blockedMessage,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: KopraPalette.muted,
-                    ),
+                          color: KopraPalette.muted,
+                        ),
                   ),
                   const SizedBox(height: KopraSpace.xl),
                   if (_canRetry) ...[
