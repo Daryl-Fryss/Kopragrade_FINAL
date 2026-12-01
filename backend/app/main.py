@@ -98,6 +98,16 @@ async def health(request: Request):
         "copra_detector_loaded": classifier.detector_loaded,
         "model_error": classifier.error,
         "detector_error": classifier.detector_error,
+        "email_provider": settings.email_provider
+        or ("smtp" if settings.smtp_host else None),
+        "email_configured": bool(
+            (
+                settings.email_provider
+                and settings.email_api_key
+                and settings.email_from
+            )
+            or settings.smtp_host
+        ),
     }
 
 
