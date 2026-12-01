@@ -17,13 +17,11 @@ import '../widgets/transitions.dart';
 import 'result_screen.dart';
 import 'scan_screen.dart';
 
-/// The screen after sign-in: a greeting, a large scan/upload card, then the
-/// full grading workflow and the drying-quality guide.
+/// Farmers: grade copra. Phones get "Scan Copra" (live camera) AND "Upload Photo";
+/// PCs and laptops get "Upload Photo" only. Both go to the same grading API.
 ///
-/// Farmers: grade copra. Phones get "Scan copra" (live camera) and
-/// "Upload"; PCs and laptops get "Upload a photo" only. Both go to the same
-/// grading API. The request runs two server stages: copra detection first,
-/// quality grading second. A rejected photo is never graded or saved.
+/// The request runs two server stages: copra detection first, quality grading second.
+/// The UI shows both stages plainly, and a rejected photo is never sent to grading or saved.
 class UploadScreen extends ConsumerStatefulWidget {
   const UploadScreen({super.key});
 
@@ -80,9 +78,9 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
 
   void _openScanner() {
     setState(() => _error = null);
-    Navigator.of(
-      context,
-    ).push(kopraPageRoute(const ScanScreen(), style: KopraRouteStyle.slideUp));
+    Navigator.of(context).push(
+      kopraPageRoute(const ScanScreen(), style: KopraRouteStyle.slideUp),
+    );
   }
 
   void _clear() => setState(() {
@@ -134,19 +132,19 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authProvider).user;
-    final isBuyer = user?.isBuyer ?? false;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 940;
+        final isBuyer = ref.watch(authProvider).user?.isBuyer ?? false;
         final panel = _GradePanel(
           bytes: _bytes,
           busy: _busy,
           error: _error,
           notCopra: _notCopra,
           stage: _stage,
+          phone: isPhoneDevice,
           onPick: _pick,
+          onScan: _openScanner,
           onClear: _clear,
           onGrade: _grade,
         );
@@ -165,21 +163,19 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _DashboardIntro(
-                    name: user?.name ?? '',
-                    isBuyer: isBuyer,
+                  PageHeader(
+                    eyebrow: isBuyer ? 'My scan' : 'New sample',
+                    title: 'Grade your copra',
+                    subtitle: isBuyer
+                        ? 'Scan or choose a photo to grade your own copra. Your '
+                              'scans are private and kept separate from shared '
+                              'farmer records.'
+                        : isPhoneDevice
+                        ? 'Scan a sample with the camera, or choose a photo. '
+                              'Every photo is checked for copra before grading.'
+                        : 'Choose a photo of your copra sample. Every photo is '
+                              'checked for copra before grading.',
                   ),
-                  const SizedBox(height: KopraSpace.lg),
-                  _DashboardHero(
-                    isBuyer: isBuyer,
-                    phone: isPhoneDevice,
-                    busy: _busy,
-                    onScan: _openScanner,
-                    onPick: () {
-                      _pick();
-                    },
-                  ),
-                  const SizedBox(height: KopraSpace.lg),
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,311 +200,6 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
   }
 }
 
-class _DashboardIntro extends StatelessWidget {
-  const _DashboardIntro({required this.name, required this.isBuyer});
-
-  final String name;
-  final bool isBuyer;
-
-  @override
-  Widget build(BuildContext context) {
-    final trimmed = name.trim();
-    final first = trimmed.isEmpty ? 'there' : trimmed.split(RegExp(r'\s+')).first;
-    final hour = DateTime.now().hour;
-    final greeting = hour < 12
-        ? 'Good morning'
-        : hour < 18
-        ? 'Good afternoon'
-        : 'Good evening';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                '$greeting, $first',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: KopraPalette.muted,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12.5,
-                ),
-              ),
-            ),
-            const SizedBox(width: KopraSpace.sm),
-            _RolePill(isBuyer: isBuyer),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          isBuyer ? 'Grade your own copra' : 'Ready to grade your copra?',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          isBuyer
-              ? 'Scan or upload a sample. Your own grades stay private and '
-                    'separate from shared farmer records.'
-              : 'One photo is all it takes. We check for copra first, then '
-                    'grade the drying quality.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: KopraPalette.muted,
-            height: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RolePill extends StatelessWidget {
-  const _RolePill({required this.isBuyer});
-
-  final bool isBuyer;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: KopraPalette.leafTint,
-        borderRadius: BorderRadius.circular(KopraRadius.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isBuyer ? Icons.storefront_outlined : Icons.agriculture_outlined,
-            size: 12,
-            color: KopraPalette.leaf,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            isBuyer ? 'Buyer' : 'Farmer',
-            style: const TextStyle(
-              color: KopraPalette.leafDark,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The large dark card that mirrors the reference home screen's hero card.
-class _DashboardHero extends StatelessWidget {
-  const _DashboardHero({
-    required this.isBuyer,
-    required this.phone,
-    required this.busy,
-    required this.onScan,
-    required this.onPick,
-  });
-
-  final bool isBuyer;
-  final bool phone;
-  final bool busy;
-  final VoidCallback onScan;
-  final VoidCallback onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(
-          offset: Offset(0, 14 * (1 - value)),
-          child: child,
-        ),
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [KopraPalette.leafDark, KopraPalette.leaf],
-          ),
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: KopraPalette.leafDark.withAlpha(40),
-              blurRadius: 26,
-              offset: const Offset(0, 12),
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.all(KopraSpace.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final showArt = constraints.maxWidth >= 300;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isBuyer ? 'YOUR OWN SAMPLE' : 'NEW SAMPLE',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: KopraPalette.sunshine,
-                                  letterSpacing: 1.4,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isBuyer ? 'Scan a sample' : 'Start with a photo',
-                            style: const TextStyle(
-                              color: KopraPalette.paper,
-                              fontSize: 22,
-                              height: 1.15,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.4,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'We check for copra first, then grade the drying '
-                            'quality.',
-                            style: TextStyle(
-                              color: KopraPalette.paper.withAlpha(190),
-                              fontSize: 12.5,
-                              height: 1.45,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (showArt) ...[
-                      const SizedBox(width: KopraSpace.md),
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withAlpha(16),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withAlpha(30),
-                          ),
-                        ),
-                        child: const CopraArtwork(size: 64),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: KopraSpace.lg),
-            if (phone)
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: busy ? null : onScan,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: KopraPalette.sunshine,
-                        foregroundColor: KopraPalette.leafDeep,
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      icon: const Icon(
-                        Icons.center_focus_strong_rounded,
-                        size: 19,
-                      ),
-                      label: const Text('Scan copra'),
-                    ),
-                  ),
-                  const SizedBox(width: KopraSpace.sm),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: busy ? null : onPick,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: KopraPalette.paper,
-                        minimumSize: const Size.fromHeight(48),
-                        side: BorderSide(
-                          color: KopraPalette.paper.withAlpha(90),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      icon: const Icon(
-                        Icons.photo_library_outlined,
-                        size: 18,
-                      ),
-                      label: const Text('Upload'),
-                    ),
-                  ),
-                ],
-              )
-            else
-              FilledButton.icon(
-                onPressed: busy ? null : onPick,
-                style: FilledButton.styleFrom(
-                  backgroundColor: KopraPalette.sunshine,
-                  foregroundColor: KopraPalette.leafDeep,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                icon: const Icon(Icons.upload_file_outlined, size: 19),
-                label: const Text('Upload a photo'),
-              ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(
-                  Icons.verified_user_outlined,
-                  size: 13,
-                  color: KopraPalette.paper.withAlpha(120),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    'JPG or PNG · up to 5 MB · checked for copra before grading',
-                    style: TextStyle(
-                      color: KopraPalette.paper.withAlpha(120),
-                      fontSize: 10.5,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _GradePanel extends StatelessWidget {
   const _GradePanel({
     required this.bytes,
@@ -516,7 +207,9 @@ class _GradePanel extends StatelessWidget {
     required this.error,
     required this.notCopra,
     required this.stage,
+    required this.phone,
     required this.onPick,
+    required this.onScan,
     required this.onClear,
     required this.onGrade,
   });
@@ -526,7 +219,9 @@ class _GradePanel extends StatelessWidget {
   final String? error;
   final bool notCopra;
   final String stage;
+  final bool phone;
   final Future<void> Function() onPick;
+  final VoidCallback onScan;
   final VoidCallback onClear;
   final Future<void> Function() onGrade;
 
@@ -542,11 +237,7 @@ class _GradePanel extends StatelessWidget {
             if (notCopra)
               _DetectionErrorCard(
                 message: error ?? '',
-                onChooseAnother: busy
-                    ? null
-                    : () {
-                        onPick();
-                      },
+                onChooseAnother: busy ? null : onClear,
               )
             else
               ErrorBanner(error ?? ''),
@@ -559,11 +250,24 @@ class _GradePanel extends StatelessWidget {
             const SizedBox(height: KopraSpace.lg),
           ],
           if (!hasPhoto) ...[
-            Text(
-              'Use the buttons above to add a sample.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (phone) ...[
+              FilledButton.icon(
+                onPressed: busy ? null : onScan,
+                icon: const Icon(Icons.center_focus_strong),
+                label: const Text('Scan Copra'),
+              ),
+              const SizedBox(height: KopraSpace.md),
+              OutlinedButton.icon(
+                onPressed: busy ? null : onPick,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Upload Photo'),
+              ),
+            ] else
+              FilledButton.icon(
+                onPressed: busy ? null : onPick,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: const Text('Upload Photo'),
+              ),
           ] else ...[
             FilledButton.icon(
               onPressed: busy ? null : onGrade,
@@ -771,19 +475,14 @@ class _GuidePanel extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: KopraSpace.md),
-              const _GradeRow(
-                grade: 'Well-Dried',
-                text: 'Firm, uniform, ready to sell.',
-              ),
-              const SizedBox(height: KopraSpace.md),
-              const _GradeRow(
-                grade: 'Moderately Dried',
-                text: 'Partly dried; still needs care.',
-              ),
-              const SizedBox(height: KopraSpace.md),
-              const _GradeRow(
-                grade: 'Poorly Dried',
-                text: 'Under-dried or damaged; do not sell as well-dried.',
+              const Wrap(
+                spacing: KopraSpace.sm,
+                runSpacing: KopraSpace.sm,
+                children: [
+                  GradeBadge('Well-Dried'),
+                  GradeBadge('Moderately Dried'),
+                  GradeBadge('Poorly Dried'),
+                ],
               ),
             ],
           ),
@@ -809,55 +508,6 @@ class _GuidePanel extends StatelessWidget {
                 icon: Icons.verified_user_outlined,
                 title: 'Dried copra only',
                 text: 'Photos without visible copra are rejected before grading.',
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _GradeRow extends StatelessWidget {
-  const _GradeRow({required this.grade, required this.text});
-
-  final String grade;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = gradeColor(grade);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: color.withAlpha(22),
-            shape: BoxShape.circle,
-            border: Border.all(color: color.withAlpha(80)),
-          ),
-          child: Icon(gradeIcon(grade), size: 20, color: color),
-        ),
-        const SizedBox(width: KopraSpace.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                grade,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                text,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  height: 1.35,
-                ),
               ),
             ],
           ),

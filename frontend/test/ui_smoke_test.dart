@@ -60,12 +60,12 @@ void main() {
     tester,
   ) async {
     await _pumpApp(tester, const Size(360, 740));
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Welcome'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
 
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Welcome'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

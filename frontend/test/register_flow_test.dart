@@ -71,7 +71,7 @@ void main() {
 
     // registered, still signed out, and back on the sign-in screen
     expect(fake.registered, isTrue);
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Welcome'), findsOneWidget);
     expect(find.text('Create an account'), findsOneWidget);
 
     // the success notification is on top of the sign-in screen

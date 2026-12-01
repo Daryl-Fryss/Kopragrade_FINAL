@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,12 +101,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Welcome back',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 30,
-                  letterSpacing: -0.8,
-                ),
+              Row(
+                children: [
+                  Text(
+                    'Welcome',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontSize: 30,
+                      letterSpacing: -0.8,
+                    ),
+                  ),
+                  const SizedBox(width: KopraSpace.sm),
+                  const _WavingHand(),
+                ],
               ),
               const SizedBox(height: 6),
               Text(
@@ -272,30 +280,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 child: const Text('Create an account'),
               ),
-              const SizedBox(height: KopraSpace.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.lock_outline_rounded,
-                    size: 13,
-                    color: KopraPalette.muted,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      'Your records stay private until you approve a buyer.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A hand that waves once when the sign-in screen appears, then settles.
+class _WavingHand extends StatelessWidget {
+  const _WavingHand();
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOut,
+      builder: (context, value, child) {
+        // Three diminishing swings, ending at exactly zero so the layout is
+        // stable and tests do not wait on an endless animation.
+        final angle = math.sin(value * math.pi * 3) * 0.22 * (1 - value);
+        return Transform.rotate(angle: angle, child: child);
+      },
+      child: const Icon(
+        Icons.waving_hand_rounded,
+        size: 30,
+        color: KopraPalette.amber,
       ),
     );
   }
