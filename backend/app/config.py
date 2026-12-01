@@ -65,6 +65,10 @@ class Settings:
     smtp_password: str | None
     smtp_from: str | None
     smtp_starttls: bool
+    email_provider: str | None
+    email_api_key: str | None
+    email_from: str | None
+    email_from_name: str
     password_reset_minutes: int
     log_reset_codes: bool
 
@@ -86,6 +90,13 @@ def load_settings() -> Settings:
     origins_raw = os.environ.get("CORS_ORIGINS", "*").strip() or "*"
     origins = ["*"] if origins_raw == "*" else [o.strip() for o in origins_raw.split(",") if o.strip()]
 
+    smtp_user = os.environ.get("SMTP_USER", "").strip() or None
+    smtp_from = os.environ.get("SMTP_FROM", "").strip() or None
+    email_provider = os.environ.get("EMAIL_PROVIDER", "").strip().lower() or None
+    email_api_key = os.environ.get("EMAIL_API_KEY", "").strip() or None
+    email_from = os.environ.get("EMAIL_FROM", "").strip() or smtp_from or smtp_user
+    email_from_name = os.environ.get("EMAIL_FROM_NAME", "").strip() or "KopraGrade"
+
     settings = Settings(
         database_url=normalize_database_url(_required("DATABASE_URL")),
         jwt_secret=jwt_secret,
@@ -105,10 +116,14 @@ def load_settings() -> Settings:
         ),
         smtp_host=(os.environ.get("SMTP_HOST", "").strip() or None),
         smtp_port=_number("SMTP_PORT", "587", int),
-        smtp_user=(os.environ.get("SMTP_USER", "").strip() or None),
+        smtp_user=smtp_user,
         smtp_password=(os.environ.get("SMTP_PASSWORD", "").strip() or None),
-        smtp_from=(os.environ.get("SMTP_FROM", "").strip() or None),
+        smtp_from=smtp_from,
         smtp_starttls=_boolean("SMTP_STARTTLS", "true"),
+        email_provider=email_provider,
+        email_api_key=email_api_key,
+        email_from=email_from or None,
+        email_from_name=email_from_name,
         password_reset_minutes=_number("PASSWORD_RESET_MINUTES", "30", int),
         log_reset_codes=_boolean("LOG_RESET_CODES", "true"),
     )

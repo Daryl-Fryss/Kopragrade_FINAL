@@ -21,3 +21,15 @@ services:
         value: model/kopragrade.onnx
       - key: COPRA_DETECTION_REQUIRED
         value: "true"
+      # Render free web services cannot reach SMTP ports 25/465/587.
+      # Set these in the Render dashboard to send password-reset email over HTTPS.
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: KopraGrade
+      - key: LOG_RESET_CODES
+        value: "false"

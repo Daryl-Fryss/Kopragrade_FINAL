@@ -341,6 +341,28 @@ password. `access_requests` has one row per farmer/buyer pair with status `pendi
 | `CORS_ORIGINS` | `*` while developing. For a real website list its address, for example `https://myapp.example.com` |
 | `JWT_EXPIRE_MINUTES` | How long a login lasts (default 1440 = 1 day) |
 | `APP_TIMEZONE` | Used for the history date filter (default `Asia/Manila`) |
+| `EMAIL_PROVIDER` | `brevo` or `resend`: send password-reset email through an HTTPS API (recommended on Render free) |
+| `EMAIL_API_KEY` | API key for the chosen email provider (secret) |
+| `EMAIL_FROM` | Verified sender address for the email provider (defaults to `SMTP_FROM`/`SMTP_USER`) |
+| `EMAIL_FROM_NAME` | Sender name (default `KopraGrade`) |
+| `LOG_RESET_CODES` | Local/demo fallback: write the reset code to the server log when no email provider is configured |
+
+### Password-reset email on Render
+
+Render's **free** web services block outbound SMTP on ports `25`, `465` and `587`, so Gmail SMTP cannot send from a free deployment even with a valid App Password. Use an HTTPS email API instead:
+
+1. Create a free **Brevo** account (recommended) or **Resend** account.
+2. Verify the sender address and create an API key.
+3. In the Render dashboard set:
+   - `EMAIL_PROVIDER=brevo` (or `resend`)
+   - `EMAIL_API_KEY=<your API key>`
+   - `EMAIL_FROM=<verified sender email>`
+   - `EMAIL_FROM_NAME=KopraGrade`
+   - `LOG_RESET_CODES=false`
+4. Redeploy or restart the Render service so the new environment values are loaded.
+5. For Resend test mode, `EMAIL_FROM=onboarding@resend.dev` can only send to the Resend account owner's email; verify a domain for other recipients.
+
+The forgot-password endpoint always returns "If an account exists…" even when delivery fails, so check the Render logs if the code does not arrive.
 
 ## Common problems
 

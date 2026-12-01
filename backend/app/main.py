@@ -48,6 +48,18 @@ async def lifespan(app: FastAPI):
     app.state.classifier = classifier
 
     logger.info("KopraGrade API is ready. Images folder: %s", settings.images_dir)
+    if settings.email_provider:
+        logger.info(
+            "Password reset email: %s HTTPS API (sender %s)",
+            settings.email_provider,
+            settings.email_from or "not set",
+        )
+    elif settings.smtp_host:
+        logger.info("Password reset email: SMTP %s", settings.smtp_host)
+    else:
+        logger.warning(
+            "Password reset email: no provider configured; reset codes will not be emailed."
+        )
     yield
     await engine.dispose()
 
