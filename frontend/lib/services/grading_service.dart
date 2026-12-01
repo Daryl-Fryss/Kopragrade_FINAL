@@ -37,11 +37,13 @@ class GradingService {
     }
   }
 
-  /// GET /api/history?scope=&grade=&from=&to=&limit=&offset=
+  /// GET /api/history?scope=&grade=&q=&from=&to=&limit=&offset=
   /// For buyers, [scope] is 'own' (their private scans) or 'farmers' (shared records).
+  /// [q] searches the sample code and the record owner's name.
   Future<HistoryPage> history({
     String? scope,
     String? grade,
+    String? q,
     DateTime? from,
     DateTime? to,
     int limit = 20,
@@ -52,6 +54,7 @@ class GradingService {
       final res = await _api.dio.get('/history', queryParameters: {
         if (scope != null) 'scope': scope,
         if (grade != null) 'grade': grade,
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
         if (from != null) 'from': day.format(from),
         if (to != null) 'to': day.format(to),
         'limit': limit,

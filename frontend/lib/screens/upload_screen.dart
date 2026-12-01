@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -107,6 +108,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     try {
       final grading = await ref.read(gradingServiceProvider).upload(bytes, kind);
       if (!mounted) return;
+      ref.invalidate(scanSummaryProvider);
       setState(() {
         _bytes = null;
         _kind = null;
@@ -135,7 +137,9 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 940;
-        final isBuyer = ref.watch(authProvider).user?.isBuyer ?? false;
+        final user = ref.watch(authProvider).user;
+        final isBuyer = user?.isBuyer ?? false;
+        final showWebSummary = kIsWeb && user != null;
         final panel = _GradePanel(
           bytes: _bytes,
           busy: _busy,
@@ -163,6 +167,12 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (showWebSummary) ...[
+                    _WebHello(name: user.name),
+                    const SizedBox(height: KopraSpace.md),
+                    const _ScanSummaryStrip(),
+                    const SizedBox(height: KopraSpace.lg),
+                  ],
                   PageHeader(
                     eyebrow: isBuyer ? 'My scan' : 'New sample',
                     title: 'Grade your copra',
@@ -598,6 +608,180 @@ class _DetectionErrorCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Web-only greeting above the Scan/Grade workspace.
+class _WebHello extends StatelessWidget {
+  const _WebHello({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = name.trim().split(RegExp(r'\s+')).first;
+    final greeting = first.isEmpty ? name : first;
+    return Text(
+      'Hello, $greeting!',
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w800,
+      ),
+    );
+  }
+}
+
+/// Web-only live totals for the user's own samples. Values come from the same
+/// history endpoint as the records list; nothing is estimated or invented.
+class _ScanSummaryStrip extends ConsumerWidget {
+  const _ScanSummaryStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final summary = ref.watch(scanSummaryProvider);
+    return summary.when(
+      loading: () => const _SummaryGrid(loading: true),
+      error: (error, _) => NoticeBanner(
+        ApiException.from(error).message,
+        tone: NoticeTone.error,
+        title: 'Could not load your totals',
+        action: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => ref.invalidate(scanSummaryProvider),
+            child: const Text('Try again'),
+          ),
+        ),
+      ),
+      data: (value) => _SummaryGrid(
+        total: value.total,
+        well: value.well,
+        moderate: value.moderate,
+        poor: value.poor,
+      ),
+    );
+  }
+}
+
+class _SummaryGrid extends StatelessWidget {
+  const _SummaryGrid({
+    this.loading = false,
+    this.total,
+    this.well,
+    this.moderate,
+    this.poor,
+  });
+
+  final bool loading;
+  final int? total;
+  final int? well;
+  final int? moderate;
+  final int? poor;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      _SummaryCard(
+        label: 'Total',
+        value: total,
+        color: KopraPalette.leaf,
+        loading: loading,
+      ),
+      _SummaryCard(
+        label: 'Well',
+        value: well,
+        color: KopraPalette.leaf,
+        loading: loading,
+      ),
+      _SummaryCard(
+        label: 'Moderate',
+        value: moderate,
+        color: KopraPalette.amber,
+        loading: loading,
+      ),
+      _SummaryCard(
+        label: 'Poor',
+        value: poor,
+        color: KopraPalette.danger,
+        loading: loading,
+      ),
+    ];
+
+    return Semantics(
+      liveRegion: true,
+      label: loading ? 'Loading your sample totals' : null,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 700) {
+            return Row(
+              children: [
+                for (var i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const SizedBox(width: KopraSpace.md),
+                  Expanded(child: cards[i]),
+                ],
+              ],
+            );
+          }
+          final width = (constraints.maxWidth - KopraSpace.md) / 2;
+          return Wrap(
+            spacing: KopraSpace.md,
+            runSpacing: KopraSpace.md,
+            children: [
+              for (final card in cards) SizedBox(width: width, child: card),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.loading,
+  });
+
+  final String label;
+  final int? value;
+  final Color color;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 12,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  loading ? '—' : '${value ?? 0}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

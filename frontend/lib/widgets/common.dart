@@ -474,6 +474,34 @@ class AppNotification {
   };
 }
 
+/// Asks before ending the session. Shared by the profile page and the web account menu.
+Future<bool> confirmLogout(BuildContext context) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Log out?'),
+      content: const Text(
+        'You will need to sign in again to see your gradings.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(88, 44),
+            backgroundColor: KopraPalette.danger,
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Log out'),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
 class GradeBadge extends StatelessWidget {
   const GradeBadge(this.grade, {super.key, this.large = false});
   final String grade;

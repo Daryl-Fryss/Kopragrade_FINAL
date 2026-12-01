@@ -1,9 +1,10 @@
-"""GET /api/history?scope=&grade=&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=&offset=
+"""GET /api/history?scope=&grade=&q=&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=&offset=
 
 Farmers get their own gradings. Buyers get their own scans ("own") or the gradings of
 farmers who approved their access request ("farmers"). The buyer screens use the two
 scopes as separate lists so a buyer's private scans never mix with shared farmer records.
 Without a scope, a buyer gets both together (kept for compatibility with older clients).
+`q` searches the sample code and the record owner's name.
 """
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -16,7 +17,7 @@ from ..config import settings
 from ..constants import GRADES
 from ..database import get_db
 from ..deps import CurrentUser, get_current_user
-from ..models import ClassificationResult, CopraSample, QualityClass
+from ..models import ClassificationResult, CopraSample, QualityClass, User
 from ..schemas import HistoryResponse
 from ..services.access_control import approved_farmer_ids
 from ..services.grading_queries import count_select, grading_select, to_grading
@@ -55,6 +56,7 @@ def _day_start_utc(day: date) -> datetime:
 async def history(
     scope: str | None = Query(None),
     grade: str | None = Query(None),
+    q: str | None = Query(None, max_length=100),
     date_from: str | None = Query(None, alias="from"),
     date_to: str | None = Query(None, alias="to"),
     limit: str | None = Query(None),
@@ -89,6 +91,16 @@ async def history(
         if grade not in GRADES:
             raise HTTPException(400, f"grade must be one of: {', '.join(GRADES)}.")
         conditions.append(QualityClass.class_name == grade)
+
+    search = (q or "").strip()
+    if search:
+        pattern = f"%{search}%"
+        conditions.append(
+            or_(
+                CopraSample.sample_code.ilike(pattern),
+                User.name.ilike(pattern),
+            )
+        )
 
     start = end = None
     if date_from is not None:

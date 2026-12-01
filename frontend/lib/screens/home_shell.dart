@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
+import '../models/app_user.dart';
 import '../providers/providers.dart';
 import '../widgets/common.dart';
 import 'access_screen.dart';
@@ -120,7 +122,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             title: Row(
               children: [
                 const Flexible(child: BrandHeader(compact: true)),
-                if (useRail && constraints.maxWidth >= 760) ...[
+                if (useRail &&
+                    constraints.maxWidth >= 760 &&
+                    !(kIsWeb && index == 0)) ...[
                   const SizedBox(width: KopraSpace.lg),
                   Container(width: 1, height: 22, color: KopraPalette.line),
                   const SizedBox(width: KopraSpace.lg),
@@ -139,10 +143,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               ],
             ),
             actions: [
-              _RoleChip(
-                isFarmer: user.isFarmer,
-                compact: constraints.maxWidth < KopraBreakpoints.compact,
-              ),
+              if (kIsWeb)
+                _UserMenu(
+                  user: user,
+                  onProfile: () => _select(tabs.length - 1),
+                  onLogout: () async {
+                    final sure = await confirmLogout(context);
+                    if (sure) {
+                      await ref.read(authProvider.notifier).logout();
+                    }
+                  },
+                )
+              else
+                _RoleChip(
+                  isFarmer: user.isFarmer,
+                  compact: constraints.maxWidth < KopraBreakpoints.compact,
+                ),
               const SizedBox(width: KopraSpace.lg),
             ],
           ),
@@ -157,6 +173,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         selectedIndex: index,
                         pending: pending,
                         onSelect: _select,
+                        includeProfile: !kIsWeb,
                       ),
                       Expanded(
                         child: _TabBody(
@@ -209,6 +226,7 @@ class _WorkspaceSidebar extends StatelessWidget {
     required this.selectedIndex,
     required this.pending,
     required this.onSelect,
+    required this.includeProfile,
   });
 
   final bool extended;
@@ -216,9 +234,17 @@ class _WorkspaceSidebar extends StatelessWidget {
   final int selectedIndex;
   final int pending;
   final ValueChanged<int> onSelect;
+  final bool includeProfile;
 
   @override
   Widget build(BuildContext context) {
+    final visibleTabs = includeProfile
+        ? tabs
+        : tabs.sublist(0, tabs.length - 1);
+    final railIndex =
+        selectedIndex >= 0 && selectedIndex < visibleTabs.length
+        ? selectedIndex
+        : null;
     return Container(
       width: extended ? 216 : 88,
       color: KopraPalette.sidebar,
@@ -252,7 +278,7 @@ class _WorkspaceSidebar extends StatelessWidget {
               minWidth: 88,
               minExtendedWidth: 216,
               backgroundColor: Colors.transparent,
-              selectedIndex: selectedIndex,
+              selectedIndex: railIndex,
               onDestinationSelected: onSelect,
               groupAlignment: -1,
               useIndicator: true,
@@ -276,18 +302,18 @@ class _WorkspaceSidebar extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
               destinations: [
-                for (var i = 0; i < tabs.length; i++)
+                for (var i = 0; i < visibleTabs.length; i++)
                   NavigationRailDestination(
                     icon: _SidebarNavIcon(
-                      icon: tabs[i].sidebarIcon ?? tabs[i].icon,
-                      count: tabs[i].showAccessBadge ? pending : 0,
+                      icon: visibleTabs[i].sidebarIcon ?? visibleTabs[i].icon,
+                      count: visibleTabs[i].showAccessBadge ? pending : 0,
                     ),
                     selectedIcon: _SidebarNavIcon(
-                      icon: tabs[i].sidebarIcon ?? tabs[i].icon,
-                      count: tabs[i].showAccessBadge ? pending : 0,
+                      icon: visibleTabs[i].sidebarIcon ?? visibleTabs[i].icon,
+                      count: visibleTabs[i].showAccessBadge ? pending : 0,
                       selected: true,
                     ),
-                    label: Text(tabs[i].label),
+                    label: Text(visibleTabs[i].label),
                   ),
               ],
             ),
@@ -384,6 +410,137 @@ class _SidebarNavIcon extends StatelessWidget {
       backgroundColor: KopraPalette.sunshine,
       textColor: KopraPalette.leafDeep,
       child: child,
+    );
+  }
+}
+
+class _UserMenu extends StatelessWidget {
+  const _UserMenu({
+    required this.user,
+    required this.onProfile,
+    required this.onLogout,
+  });
+
+  final AppUser user;
+  final VoidCallback onProfile;
+  final VoidCallback onLogout;
+
+  String get _initials {
+    final parts = user.name.trim().split(RegExp(r'\s+'));
+    final initials = parts
+        .take(2)
+        .map((part) => part.isEmpty ? '' : part[0])
+        .join()
+        .toUpperCase();
+    return initials.isEmpty ? '?' : initials;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Account menu',
+      onSelected: (value) {
+        if (value == 'profile') onProfile();
+        if (value == 'logout') onLogout();
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: SizedBox(
+            width: 240,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  user.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  user.email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: KopraSpace.sm),
+                StatusPill(
+                  label: user.isFarmer ? 'Farmer' : 'Buyer',
+                  color: KopraPalette.leaf,
+                  icon: user.isFarmer
+                      ? Icons.agriculture_outlined
+                      : Icons.storefront_outlined,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: 'profile',
+          child: Row(
+            children: [
+              Icon(Icons.person_outline, size: 18, color: KopraPalette.leaf),
+              SizedBox(width: 10),
+              Text('Profile'),
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'logout',
+          child: Row(
+            children: [
+              Icon(Icons.logout, size: 18, color: KopraPalette.danger),
+              SizedBox(width: 10),
+              Text(
+                'Log out',
+                style: TextStyle(color: KopraPalette.danger),
+              ),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: KopraPalette.leafTint,
+          borderRadius: BorderRadius.circular(KopraRadius.pill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 11,
+              backgroundColor: KopraPalette.leaf,
+              child: Text(
+                _initials,
+                style: const TextStyle(
+                  color: KopraPalette.paper,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              user.isFarmer ? 'Farmer' : 'Buyer',
+              style: const TextStyle(
+                color: KopraPalette.leafDark,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(
+              Icons.expand_more,
+              size: 16,
+              color: KopraPalette.leaf,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

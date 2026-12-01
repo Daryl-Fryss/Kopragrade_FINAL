@@ -65,3 +65,35 @@ final incomingRequestsProvider = FutureProvider.autoDispose<AccessListPage>(
 final authorizedBuyersProvider = FutureProvider.autoDispose<AccessListPage>(
   (ref) => ref.watch(accessServiceProvider).authorizedBuyers(),
 );
+
+/// Real totals for the web Scan/Grade header. The four numbers come from the
+/// same history API as the records list: the user's own samples, filtered by grade.
+class ScanSummary {
+  const ScanSummary({
+    required this.total,
+    required this.well,
+    required this.moderate,
+    required this.poor,
+  });
+
+  final int total;
+  final int well;
+  final int moderate;
+  final int poor;
+}
+
+final scanSummaryProvider = FutureProvider.autoDispose<ScanSummary>((ref) async {
+  final service = ref.watch(gradingServiceProvider);
+  final pages = await Future.wait([
+    service.history(scope: 'own', limit: 1),
+    service.history(scope: 'own', grade: 'Well-Dried', limit: 1),
+    service.history(scope: 'own', grade: 'Moderately Dried', limit: 1),
+    service.history(scope: 'own', grade: 'Poorly Dried', limit: 1),
+  ]);
+  return ScanSummary(
+    total: pages[0].total,
+    well: pages[1].total,
+    moderate: pages[2].total,
+    poor: pages[3].total,
+  );
+});

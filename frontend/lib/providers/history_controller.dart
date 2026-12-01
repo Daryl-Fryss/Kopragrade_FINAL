@@ -15,6 +15,7 @@ class HistoryState {
   final bool loadingMore;
   final String? error;
   final String? grade;
+  final String? query;
   final DateTimeRange? range;
 
   const HistoryState({
@@ -24,11 +25,13 @@ class HistoryState {
     this.loadingMore = false,
     this.error,
     this.grade,
+    this.query,
     this.range,
   });
 
   bool get hasMore => items.length < total;
-  bool get hasFilters => grade != null || range != null;
+  bool get hasFilters =>
+      grade != null || range != null || (query ?? '').isNotEmpty;
 
   HistoryState copyWith({
     List<Grading>? items,
@@ -39,6 +42,8 @@ class HistoryState {
     bool clearError = false,
     String? grade,
     bool clearGrade = false,
+    String? query,
+    bool clearQuery = false,
     DateTimeRange? range,
     bool clearRange = false,
   }) {
@@ -49,6 +54,7 @@ class HistoryState {
       loadingMore: loadingMore ?? this.loadingMore,
       error: clearError ? null : (error ?? this.error),
       grade: clearGrade ? null : (grade ?? this.grade),
+      query: clearQuery ? null : (query ?? this.query),
       range: clearRange ? null : (range ?? this.range),
     );
   }
@@ -76,6 +82,7 @@ class HistoryController extends StateNotifier<HistoryState> {
       final page = await _service.history(
         scope: _apiScope,
         grade: state.grade,
+        q: state.query,
         from: state.range?.start,
         to: state.range?.end,
         limit: _pageSize,
@@ -95,6 +102,7 @@ class HistoryController extends StateNotifier<HistoryState> {
       final page = await _service.history(
         scope: _apiScope,
         grade: state.grade,
+        q: state.query,
         from: state.range?.start,
         to: state.range?.end,
         limit: _pageSize,
@@ -113,13 +121,22 @@ class HistoryController extends StateNotifier<HistoryState> {
     refresh();
   }
 
+  void setQuery(String value) {
+    final query = value.trim();
+    if ((state.query ?? '') == query) return;
+    state = query.isEmpty
+        ? state.copyWith(clearQuery: true)
+        : state.copyWith(query: query);
+    refresh();
+  }
+
   void setRange(DateTimeRange? range) {
     state = range == null ? state.copyWith(clearRange: true) : state.copyWith(range: range);
     refresh();
   }
 
   void clearFilters() {
-    state = state.copyWith(clearGrade: true, clearRange: true);
+    state = state.copyWith(clearGrade: true, clearQuery: true, clearRange: true);
     refresh();
   }
 }
