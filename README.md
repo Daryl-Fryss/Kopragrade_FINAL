@@ -485,8 +485,21 @@ password. `access_requests` has one row per farmer/buyer pair with status `pendi
   detector gives 503 by default instead of guessing a drying class.
 - The `users` table has extra columns (`name`, `email`, `role`, `contact`) needed for login and profiles.
 
-## Current limitations (stated honestly)
+## Release artifact (2026-12-02)
 
+| Item | Value |
+|---|---|
+| Live API | `https://kopragrade-api.onrender.com` |
+| Live web app | `https://kopragrade-api.onrender.com/` |
+| APK | `frontend/build/app/outputs/flutter-apk/app-release.apk` |
+| APK size | 57,810,751 bytes (55.1 MB) |
+| APK SHA-256 | `D5485D7EE3BB49EEDB9FFE9355DB7CE3D880BBF03111CF7C2A811066ACEDE52F` |
+| Signed with | debug key (capstone demo only) |
+
+The APK is built for the live server:
+`build_apk.bat https://kopragrade-api.onrender.com`.
+
+## Current limitations (stated honestly)
 | Area | Limitation | How to finish it |
 |---|---|---|
 | Password-reset email | No provider API key in the repository; the local Gmail SMTP password is not a valid app password and Render blocks SMTP | Add `BREVO_API_KEY` / `RESEND_API_KEY` and a verified `EMAIL_FROM`; see `docs/email_delivery.md` |
