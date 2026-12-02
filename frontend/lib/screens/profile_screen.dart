@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../core/device_notifications.dart';
 import '../core/theme.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
@@ -20,6 +21,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late final TextEditingController _name;
   late final TextEditingController _contact;
   bool _busy = false;
+  bool _notifyBusy = false;
   String? _error;
   bool _saved = false;
 
@@ -56,6 +58,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (mounted) setState(() => _error = ApiException.from(e).message);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _enableNotifications() async {
+    setState(() => _notifyBusy = true);
+    final ok = await DeviceNotifications.showTestNotification();
+    if (!mounted) return;
+    setState(() => _notifyBusy = false);
+    if (ok) {
+      AppNotification.success('Device notifications are enabled.');
+    } else {
+      AppNotification.warning(
+        'Notifications were not enabled. Allow them in your browser or phone settings and try again.',
+      );
     }
   }
 
@@ -195,6 +211,51 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: KopraSpace.xxl),
+              const SectionHeading(
+                'Notifications',
+                subtitle:
+                    'Get an alert on this device when a grading finishes.',
+              ),
+              SurfaceCard(
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.notifications_active_outlined,
+                      color: KopraPalette.leafDark,
+                    ),
+                    const SizedBox(width: KopraSpace.md),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Device notifications'),
+                          SizedBox(height: 2),
+                          Text(
+                            'Works on this phone, tablet or browser. The app asks for permission once.',
+                            style: TextStyle(
+                              color: KopraPalette.muted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: KopraSpace.md),
+                    OutlinedButton.icon(
+                      onPressed: _notifyBusy ? null : _enableNotifications,
+                      icon: _notifyBusy
+                          ? const SizedBox(
+                              height: 16,
+                              width: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.notifications_none, size: 18),
+                      label: const Text('Enable'),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: KopraSpace.xxl),

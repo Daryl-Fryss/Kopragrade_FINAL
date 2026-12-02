@@ -40,14 +40,18 @@ async def setup_database(database_url: str) -> list[str]:
     finally:
         await admin.close()
 
-    # 2. tables and reference data
+    # 2. tables, reference data, and the advanced objects (views/function/procedure/trigger)
     sql_dir = PROJECT_DIR / "database"
     schema_sql = (sql_dir / "schema.sql").read_text(encoding="utf-8")
     seed_sql = (sql_dir / "seed.sql").read_text(encoding="utf-8")
+    advanced_path = sql_dir / "advanced.sql"
+    advanced_sql = advanced_path.read_text(encoding="utf-8") if advanced_path.is_file() else ""
     conn = await asyncpg.connect(database=db_name, **connection)
     try:
         await conn.execute(schema_sql)
         await conn.execute(seed_sql)
+        if advanced_sql:
+            await conn.execute(advanced_sql)
         rows = await conn.fetch("SELECT class_name FROM kopragrade.quality_classes ORDER BY quality_class_id")
     finally:
         await conn.close()

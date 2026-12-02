@@ -17,6 +17,20 @@ services:
         sync: false
       - key: APP_TIMEZONE
         value: Asia/Manila
+      # Password-reset email. Set the key for one provider in the Render dashboard.
+      # HTTPS (443) is used because Render's free plan blocks outbound SMTP ports.
+      - key: EMAIL_PROVIDER
+        value: auto
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: KopraGrade
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: LOG_RESET_CODES
+        value: "false"
       - key: MODEL_PATH
         value: model/kopragrade.onnx
       - key: COPRA_DETECTION_REQUIRED

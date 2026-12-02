@@ -26,3 +26,5 @@ frontend/.dart_tool/
 frontend/.flutter-plugins*
 frontend/.packages
 *.log
+# Local database dumps contain real user data and password hashes
+backups/

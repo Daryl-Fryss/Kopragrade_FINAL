@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
 import '../core/config.dart';
+import '../core/device_notifications.dart';
 import '../core/theme.dart';
 import '../core/frame_steadiness.dart';
 import '../core/validators.dart';
@@ -359,6 +360,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           .read(gradingServiceProvider)
           .upload(bytes, kind);
       gradingId = grading.id;
+      unawaited(
+        DeviceNotifications.showGradingResult(
+          grade: grading.grade,
+          confidence: grading.confidence,
+          needsReview: grading.needsReview,
+        ),
+      );
     } catch (e) {
       failure = ApiException.from(e);
     }

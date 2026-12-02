@@ -49,7 +49,10 @@ def test_failed_requests_are_written_to_the_error_log(client):
 
 
 def test_database_has_exactly_the_six_tables_and_no_recommendations(db):
-    rows = db("SELECT table_name FROM information_schema.tables WHERE table_schema = 'kopragrade'")
+    rows = db(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_schema = 'kopragrade' AND table_type = 'BASE TABLE'"
+    )
     assert {r["table_name"] for r in rows} == {
         "users",
         "copra_samples",
@@ -58,6 +61,27 @@ def test_database_has_exactly_the_six_tables_and_no_recommendations(db):
         "classification_results",
         "access_requests",
     }
+
+
+def test_advanced_database_objects_exist(db):
+    views = db(
+        "SELECT table_name FROM information_schema.views WHERE table_schema = 'kopragrade'"
+    )
+    assert {"v_grading_details", "v_access_summary"} <= {r["table_name"] for r in views}
+
+    routines = db(
+        "SELECT routine_name FROM information_schema.routines "
+        "WHERE routine_schema = 'kopragrade'"
+    )
+    assert {"fn_grade_counts", "sp_approve_access"} <= {r["routine_name"] for r in routines}
+
+    triggers = db(
+        "SELECT tgname FROM pg_trigger t "
+        "JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'kopragrade' AND NOT t.tgisinternal"
+    )
+    assert "trg_protect_quality_classes" in {r["tgname"] for r in triggers}
 
 
 def test_three_quality_classes_are_seeded(db):

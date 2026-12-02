@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/api_client.dart';
 import '../core/config.dart';
+import '../core/device_notifications.dart';
 import '../core/platform_info.dart';
 import '../core/theme.dart';
 import '../core/validators.dart';
@@ -108,6 +109,15 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     try {
       final grading = await ref.read(gradingServiceProvider).upload(bytes, kind);
       if (!mounted) return;
+      // A device notification means the result is still visible if the user
+      // switches to another app while waiting.
+      unawaited(
+        DeviceNotifications.showGradingResult(
+          grade: grading.grade,
+          confidence: grading.confidence,
+          needsReview: grading.needsReview,
+        ),
+      );
       ref.invalidate(scanSummaryProvider);
       setState(() {
         _bytes = null;
