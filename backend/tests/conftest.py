@@ -8,11 +8,40 @@ The database is created automatically if it does not exist.
 import asyncio
 import io
 import os
+import tempfile
 import uuid
+from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
+from sqlalchemy.engine import make_url
+
+# Configure the test environment BEFORE pytest imports any test module. A test
+# module that imports app.config at collection time would otherwise freeze the
+# settings from backend/.env, and the API would talk to the development database.
+_TEST_ROOT: Path | None = None
+if os.environ.get("TEST_DATABASE_URL"):
+    test_database = make_url(os.environ["TEST_DATABASE_URL"]).database or ""
+    # Last line of defence: the tests TRUNCATE tables, so refuse any database
+    # that is not clearly a throwaway test database.
+    if not test_database.endswith("_test"):
+        raise RuntimeError(
+            "TEST_DATABASE_URL must point to a separate database whose name ends "
+            f"in '_test'. Refusing to run against {test_database!r}."
+        )
+    _TEST_ROOT = Path(tempfile.mkdtemp(prefix="kopragrade-tests-"))
+    (_TEST_ROOT / "uploaded_images").mkdir()
+    (_TEST_ROOT / "logs").mkdir()
+    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+    os.environ["JWT_SECRET"] = "test-secret-" + "x" * 40
+    os.environ["IMAGES_DIR"] = str(_TEST_ROOT / "uploaded_images")
+    os.environ["ERROR_LOG_PATH"] = str(_TEST_ROOT / "logs" / "errors.log")
+    os.environ["MAX_UPLOAD_MB"] = "1"
+    os.environ["APP_TIMEZONE"] = "Asia/Manila"
+    os.environ["LOW_CONFIDENCE_THRESHOLD"] = "70"
+    os.environ["MODEL_PATH"] = str(_TEST_ROOT / "no-model.keras")
+    os.environ["CLASS_NAMES_PATH"] = str(_TEST_ROOT / "no-names.json")
 
 
 class FakeClassifier:
@@ -63,22 +92,12 @@ class FakeClassifier:
 
 
 @pytest.fixture(scope="session")
-def client(tmp_path_factory):
+def client():
     url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
+    if not url or _TEST_ROOT is None:
         pytest.skip("Set TEST_DATABASE_URL to run the API tests (see tests/conftest.py).")
 
-    images_dir = tmp_path_factory.mktemp("uploaded_images")
-    os.environ["DATABASE_URL"] = url
-    os.environ["JWT_SECRET"] = "test-secret-" + "x" * 40
-    os.environ["IMAGES_DIR"] = str(images_dir)
-    # failed-request log of the test run stays out of the real logs/ folder
-    os.environ["ERROR_LOG_PATH"] = str(tmp_path_factory.mktemp("logs") / "errors.log")
-    os.environ["MAX_UPLOAD_MB"] = "1"
-    os.environ["APP_TIMEZONE"] = "Asia/Manila"
-    os.environ["LOW_CONFIDENCE_THRESHOLD"] = "70"
-    os.environ["MODEL_PATH"] = str(images_dir / "no-model.keras")
-    os.environ["CLASS_NAMES_PATH"] = str(images_dir / "no-names.json")
+    images_dir = _TEST_ROOT / "uploaded_images"
 
     from app.db_setup import setup_database
 

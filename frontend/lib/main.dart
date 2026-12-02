@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/device_notifications.dart';
 import 'core/theme.dart';
 import 'providers/providers.dart';
 import 'screens/home_shell.dart';
@@ -8,7 +10,11 @@ import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'widgets/common.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Phones ask for notification permission on first start. Browsers only allow
+  // the prompt after a user action, so the Profile screen offers a button.
+  await DeviceNotifications.initialize(requestPermission: !kIsWeb);
   runApp(const ProviderScope(child: KopraGradeApp()));
 }
 

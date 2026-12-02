@@ -86,6 +86,11 @@ async def health(request: Request):
         "copra_detector_loaded": classifier.detector_loaded,
         "model_error": classifier.error,
         "detector_error": classifier.detector_error,
+        # Never expose the key itself, only which channel is active and whether it is usable.
+        "password_reset_email": {
+            "provider": settings.effective_email_provider,
+            "configured": settings.password_reset_email_configured,
+        },
     }
 
 

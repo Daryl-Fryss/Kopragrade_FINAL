@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../core/device_notifications.dart';
 import '../core/theme.dart';
 import '../core/validators.dart';
 import '../providers/providers.dart';
@@ -52,6 +55,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           );
       // Account created: go back to the sign-in screen and tell the user what to do next.
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      unawaited(DeviceNotifications.showWelcome());
       AppNotification.success(
         'You are registered! Sign in with your email and password to continue.',
       );

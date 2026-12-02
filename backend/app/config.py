@@ -67,6 +67,33 @@ class Settings:
     smtp_starttls: bool
     password_reset_minutes: int
     log_reset_codes: bool
+    email_provider: str
+    brevo_api_key: str | None
+    resend_api_key: str | None
+    email_from: str | None
+    email_from_name: str
+
+    @property
+    def effective_email_provider(self) -> str:
+        """Which delivery path is actually used, after resolving "auto"."""
+        if self.email_provider != "auto":
+            return self.email_provider
+        if self.brevo_api_key:
+            return "brevo"
+        if self.resend_api_key:
+            return "resend"
+        if self.smtp_host:
+            return "smtp"
+        return "log"
+
+    @property
+    def password_reset_email_configured(self) -> bool:
+        provider = self.effective_email_provider
+        if provider in ("brevo", "resend"):
+            return bool((self.brevo_api_key if provider == "brevo" else self.resend_api_key) and self.email_from)
+        if provider == "smtp":
+            return bool(self.smtp_host and (self.smtp_from or self.smtp_user))
+        return False
 
 
 def load_settings() -> Settings:
@@ -85,6 +112,13 @@ def load_settings() -> Settings:
 
     origins_raw = os.environ.get("CORS_ORIGINS", "*").strip() or "*"
     origins = ["*"] if origins_raw == "*" else [o.strip() for o in origins_raw.split(",") if o.strip()]
+
+    email_provider = (os.environ.get("EMAIL_PROVIDER", "auto").strip() or "auto").lower()
+    if email_provider not in {"auto", "brevo", "resend", "smtp", "log"}:
+        raise RuntimeError(
+            "EMAIL_PROVIDER must be auto, brevo, resend, smtp or log. "
+            f"Got: {email_provider!r}"
+        )
 
     settings = Settings(
         database_url=normalize_database_url(_required("DATABASE_URL")),
@@ -111,6 +145,11 @@ def load_settings() -> Settings:
         smtp_starttls=_boolean("SMTP_STARTTLS", "true"),
         password_reset_minutes=_number("PASSWORD_RESET_MINUTES", "30", int),
         log_reset_codes=_boolean("LOG_RESET_CODES", "true"),
+        email_provider=email_provider,
+        brevo_api_key=(os.environ.get("BREVO_API_KEY", "").strip() or None),
+        resend_api_key=(os.environ.get("RESEND_API_KEY", "").strip() or None),
+        email_from=(os.environ.get("EMAIL_FROM", "").strip() or None),
+        email_from_name=(os.environ.get("EMAIL_FROM_NAME", "").strip() or "KopraGrade"),
     )
     if settings.copra_detect_threshold is not None and not (0.0 < settings.copra_detect_threshold < 1.0):
         raise RuntimeError("COPRA_DETECT_THRESHOLD must be between 0 and 1 (or empty to use the trained value).")

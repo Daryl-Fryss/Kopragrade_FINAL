@@ -16,8 +16,8 @@ FastAPI  (ONE Python application, port 8000)
    |-- access requests + permission checks on every record and photo
    |-- image check + preprocessing (Pillow + OpenCV)
    |-- stage 1: copra-presence detector (is this copra at all?)
-   |-- stage 2: MobileNetV2 quality model (TensorFlow/Keras), inside FastAPI
-   |-- saves photos to  uploaded_images/  (served only through /api/images/)
+   |-- stage 2: MobileNetV2 quality model (TensorFlow/Keras trained, ONNX Runtime), inside FastAPI
+   |-- saves photos to  uploaded_images/  and to PostgreSQL (bytea)
    v
 PostgreSQL  (database kopragrade_db, schema kopragrade)
 ```
@@ -26,35 +26,70 @@ PostgreSQL  (database kopragrade_db, schema kopragrade)
 
 | Part | What is used |
 |---|---|
-| Frontend | Flutter (web + mobile), Dart 3, Riverpod 2.x (`flutter_riverpod`), Dio 5.8+, `image_picker`, `camera`, `shared_preferences` (login token), `intl` |
+| Frontend | Flutter (web + mobile), Dart 3, Riverpod 2.x (`flutter_riverpod`), Dio 5.8+, `image_picker`, `camera`, `shared_preferences` (login token), `flutter_local_notifications` (device alerts), `intl` |
 | Backend | FastAPI, Python, Uvicorn, REST API, SQLAlchemy + asyncpg, JWT (PyJWT), bcrypt, UploadFile, python-dotenv, CORS middleware |
-| Database | PostgreSQL 16 / 18, schema `kopragrade`, 6 tables (including `access_requests`) |
-| Image processing | OpenCV + Pillow, on the server, photos in `uploaded_images/` |
+| Database | PostgreSQL 16 / 18, schema `kopragrade`, 6 tables (including `access_requests`), 2 views, 1 function, 1 procedure, 1 trigger, 2 roles |
+| Image processing | OpenCV + Pillow, on the server, photos in `uploaded_images/` (and a copy in the database) |
 | Machine learning | TensorFlow/Keras, MobileNetV2 transfer learning + a copra-presence detector, scikit-learn for training/evaluation, runs inside FastAPI |
+| Email | Brevo or Resend HTTPS API (works on Render), SMTP and log fallbacks for local development |
 | Tools | Git, GitHub, VS Code, pgAdmin, pip, Flutter SDK, Postman |
+
+## Documentation index
+
+All evidence for the IT 108 / IT 110 / IT 120 rubric lives in `docs/`:
+
+| Document | What it proves |
+|---|---|
+| [`docs/erd.md`](docs/erd.md) + [`docs/erd.png`](docs/erd.png) | Entity relationship diagram generated from the real schema |
+| [`docs/data_dictionary.md`](docs/data_dictionary.md) | Every table, column, type, constraint and index |
+| [`docs/normalization.md`](docs/normalization.md) | 1NF → 2NF → 3NF → BCNF analysis |
+| [`docs/transactions.md`](docs/transactions.md) | ACID, the grading transaction, concurrency, a live `ROLLBACK` demo |
+| [`docs/query_optimization.md`](docs/query_optimization.md) | Joins, subquery, CTE, window function, real `EXPLAIN (ANALYZE, BUFFERS)` |
+| [`docs/database_security.md`](docs/database_security.md) | GRANT/REVOKE, least-privilege roles, verified `SET ROLE` output |
+| [`docs/backup_recovery.md`](docs/backup_recovery.md) | `pg_dump`/`pg_restore` procedure and a real, matching restore test |
+| [`docs/maintenance.md`](docs/maintenance.md) | Health checks, vacuum/analyze, index health, incident runbook |
+| [`docs/email_delivery.md`](docs/email_delivery.md) | End-to-end password-reset email design, providers, setup, status |
+| [`docs/notifications.md`](docs/notifications.md) | Device notifications: triggers, platforms, testing, limits |
+| [`docs/testing.md`](docs/testing.md) | Every automated suite, counts, and the manual checklist |
+| [`docs/methodology.md`](docs/methodology.md) | Development process and requirements traceability |
+| [`docs/defense_guide.md`](docs/defense_guide.md) | A defense script with claims, proof and likely questions |
+| [`docs/collaboration.md`](docs/collaboration.md) | Git workflow, review checklist, contribution log |
+
+## Screenshots
+
+| Grade | Access | History | Profile |
+|---|---|---|---|
+| ![Grade](docs/screenshots/01-Grade.png) | ![Access](docs/screenshots/02-Access.png) | ![History](docs/screenshots/03-History.png) | ![Profile](docs/screenshots/04-Profile.png) |
 
 ## Folders
 
 | Folder | What is inside |
 |---|---|
-| `database/` | `schema.sql` (the 6 tables) and `seed.sql` (the 3 quality classes) |
+| `database/` | `schema.sql` (the 6 tables), `seed.sql` (the 3 quality classes), `advanced.sql` (views, function, procedure, trigger), `roles.sql` (GRANT/REVOKE), `queries.sql` (reporting + `EXPLAIN`) |
 | `backend/` | The FastAPI application (`app/`), tests (`tests/`), `requirements.txt`, `.env.example`, `model/` (the grade model and `copra_detector.json` go here) |
 | `training/` | `train_model.py` (quality model), `train_copra_detector.py` (copra detector), `download_coco_negatives.py` (sample non-copra photos), `make_demo_model.py`, `model_def.py` |
 | `frontend/` | The Flutter app |
+| `docs/` | ERD, data dictionary, normalization, transactions, optimization, security, backup, maintenance, email, notifications, testing, methodology, defense, collaboration |
 | `uploaded_images/` | Copra photos saved by the API |
 
 ## What was tested, and what was not
 
-- **Tested for real:** the database setup on PostgreSQL 16, the API endpoints (automated tests for grading,
-  privacy/access requests, login/roles/JWT), photo upload and saving, rollback when something fails, the Keras
-  model loading and predicting inside FastAPI, the copra detector gate, and the training scripts.
+- **Backend, for real:** PostgreSQL 18.6, **74 pytest tests pass** against a separate `_test` database. They
+  cover grading, privacy/access requests, login/roles/JWT, password reset, photo upload and saving, rollback
+  when something fails, the Keras/ONNX model loading, the copra detector gate, and the email provider payloads.
   Python 3.12, TensorFlow 2.21 (Keras 3), FastAPI, SQLAlchemy 2.1.
-- **Flutter app:** `flutter analyze` reports no issues and the automated widget tests pass. The screens were not
-  run on a physical phone or a real browser here, so expect to possibly fix a small thing on your first
-  `flutter run`. If you see an error, copy the whole message and ask for help.
-- **Not tested:** PostgreSQL **18** (16 was used).
-- **Not a trained model yet.** Until you train with your own copra photos, any model here is a demo and its
-  answers are **not real**.
+- **Database, for real:** schema and advanced objects created by `db_setup.py`; roles `kopragrade_app` /
+  `kopragrade_readonly` verified with `SET ROLE`; the protecting trigger verified; a `pg_dump`/`pg_restore`
+  restore test matched row counts; `EXPLAIN (ANALYZE, BUFFERS)` captured.
+- **Flutter app:** `flutter analyze` reports **no issues** and **27 tests pass**. The app was run on a real
+  Android phone for the screenshots; the web build is served by the deployed API.
+- **Device notifications:** local notifications (not Firebase push) are wired on Android, iOS and web. They were
+  checked manually with the Profile → Notifications → Enable button. See [`docs/notifications.md`](docs/notifications.md).
+- **Password-reset email:** the full flow is implemented and tested. Real delivery still needs an email-provider
+  API key and a verified sender; Render's free plan blocks SMTP, so Brevo/Resend over HTTPS is used. See
+  [`docs/email_delivery.md`](docs/email_delivery.md).
+- **Not a trained production model yet.** Until you train with your own copra photos, the model here is a demo
+  and its answers are **not real**.
 
 ---
 
@@ -111,7 +146,18 @@ Still in `backend` with `(.venv)` active:
 python -m app.db_setup
 ```
 It prints `Database ready. Quality classes: Well-Dried, Moderately Dried, Poorly Dried`.
-It creates the database, the schema `kopragrade` and the 6 tables. It is safe to run again.
+It creates the database, the schema `kopragrade`, the 6 tables, then runs `advanced.sql` (2 views, a
+function, a procedure and the reference-data trigger). It is safe to run again.
+
+Optional least-privilege roles (GRANT/REVOKE) are in `database/roles.sql`. Run them once with the owner:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U postgres -d kopragrade_db -f ..\database\roles.sql
+```
+
+The app still connects as `postgres` by default. Switching `DATABASE_URL` to `kopragrade_app` is an
+optional hardening step documented in [`docs/database_security.md`](docs/database_security.md); do it
+after a backup and with the database owner's approval.
 In **pgAdmin** you can look: `kopragrade_db > Schemas > kopragrade > Tables`.
 
 ## Step 3: Get a model
@@ -244,6 +290,55 @@ leave the screen, put the app in the background or open a result.
 Notes: on the **web** the camera only works on `https://` or `localhost`, and browsers cannot stream frames here, so
 you use the Capture button. Automatic capture needs the Android/iPhone app.
 
+## Device notifications
+
+The app raises a **local device notification** when a grading finishes (Upload or Scan), when an account
+is created, and from a test button. This is not Firebase remote push — no Firebase project or server key is
+required — and it works on Android, iOS and the web.
+
+- Phones ask for notification permission on first start. The web only allows the prompt after a user action,
+  so use **Profile → Notifications → Enable**.
+- If permission is denied or the browser does not support it, grading and login still work; only the system
+  alert is skipped.
+- Notifications contain only the grade and confidence, never the photo, email or password.
+
+See [`docs/notifications.md`](docs/notifications.md) for the honest scope (local, not remote push) and the
+upgrade path to FCM.
+
+## Password reset by email
+
+The sign-in screen has **Forgot password?**. The API creates a one-time code, stores only its SHA-256 hash
+with an expiry, and sends the code through the configured channel. A successful reset changes the password
+and invalidates every old login.
+
+Delivery uses **Brevo or Resend over HTTPS** because Render's free plan blocks outbound SMTP ports. Add these
+in Render → Environment (or `backend/.env`) and redeploy:
+
+```
+EMAIL_PROVIDER=auto
+BREVO_API_KEY=xkeysib-...
+EMAIL_FROM=your-verified-sender@example.com
+EMAIL_FROM_NAME=KopraGrade
+LOG_RESET_CODES=false
+```
+
+`GET /api/health` reports the active provider and whether it is configured. Without a key, development falls
+back to the log (`LOG_RESET_CODES=true`); that is **not** real delivery. Full setup and troubleshooting are in
+[`docs/email_delivery.md`](docs/email_delivery.md).
+
+## Database backup
+
+Take a compressed dump before a demo or a schema change:
+
+```powershell
+$env:PGPASSWORD = "YOUR_POSTGRES_PASSWORD"
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -h localhost -U postgres -d kopragrade_db -Fc -f backups\kopragrade.dump
+```
+
+Restore into a **throwaway** database, verify row counts, then drop it. The exact procedure and the recorded
+restore test are in [`docs/backup_recovery.md`](docs/backup_recovery.md). Backup files contain real user data
+and are not committed to Git.
+
 ## Step 7: Run the automated tests (optional)
 
 In `backend`:
@@ -253,7 +348,17 @@ set TEST_DATABASE_URL=postgresql+asyncpg://postgres:YOUR_PASSWORD@localhost:5432
 pytest
 ```
 (Mac/Linux: `export TEST_DATABASE_URL=...`.) The test database is created automatically.
-Never point it at your real database. For the Flutter side: `cd frontend` then `flutter test`.
+**The database name must end in `_test`** — the suite truncates its tables and refuses to run
+against your real database. The expected result is **74 passed**. For the Flutter side:
+
+```
+cd frontend
+flutter analyze
+flutter test
+```
+
+The expected result is **no issues** and **27 passed**. Full details and the manual checklist are in
+[`docs/testing.md`](docs/testing.md).
 
 ---
 
@@ -341,6 +446,11 @@ password. `access_requests` has one row per farmer/buyer pair with status `pendi
 | `CORS_ORIGINS` | `*` while developing. For a real website list its address, for example `https://myapp.example.com` |
 | `JWT_EXPIRE_MINUTES` | How long a login lasts (default 1440 = 1 day) |
 | `APP_TIMEZONE` | Used for the history date filter (default `Asia/Manila`) |
+| `EMAIL_PROVIDER` | `auto` (default), `brevo`, `resend`, `smtp` or `log` |
+| `BREVO_API_KEY` / `RESEND_API_KEY` | Provider key for HTTPS password-reset email |
+| `EMAIL_FROM` / `EMAIL_FROM_NAME` | Verified sender address and display name |
+| `PASSWORD_RESET_MINUTES` | How long a reset code is valid (default 30) |
+| `LOG_RESET_CODES` | `true` only in development; must be `false` in production |
 
 ## Common problems
 
@@ -374,3 +484,14 @@ password. `access_requests` has one row per farmer/buyer pair with status `pendi
 - **The copra detector is a gate, not a grade.** It only decides whether quality grading may run. A missing
   detector gives 503 by default instead of guessing a drying class.
 - The `users` table has extra columns (`name`, `email`, `role`, `contact`) needed for login and profiles.
+
+## Current limitations (stated honestly)
+
+| Area | Limitation | How to finish it |
+|---|---|---|
+| Password-reset email | No provider API key in the repository; the local Gmail SMTP password is not a valid app password and Render blocks SMTP | Add `BREVO_API_KEY` / `RESEND_API_KEY` and a verified `EMAIL_FROM`; see `docs/email_delivery.md` |
+| Notifications | Local device notifications, not Firebase remote push to a closed app | Add Firebase credentials and a `device_tokens` table; see `docs/notifications.md` |
+| Database role | App connects as `postgres`; least-privilege roles exist and are verified | Switch `DATABASE_URL` to `kopragrade_app` after a backup; see `docs/database_security.md` |
+| Model accuracy | The demo model's answers are not real until trained on real copra photos | Train with `training/train_model.py` |
+| APK signing | The APK uses the debug key | Create a release keystore for the Play Store |
+| Rate limiting | Forgot-password throttle is in-process (one worker) | Use Redis or a database table for multi-worker deployments |
