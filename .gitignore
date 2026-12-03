@@ -21,7 +21,9 @@ backend/model/*.keras
 backend/model/class_names.json
 
 # Flutter
-frontend/build/
+frontend/build/*
+# The compiled web app is served by the API on Render, so keep it in Git.
+!frontend/build/web/
 frontend/.dart_tool/
 frontend/.flutter-plugins*
 frontend/.packages
