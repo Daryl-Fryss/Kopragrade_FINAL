@@ -175,7 +175,7 @@ Full suite: **74 passed** (see `docs/testing.md`).
 |---|---|
 | `/api/health` shows `"provider": "log"` | No key and no SMTP host reached the API. Set the Render environment variable and redeploy. |
 | `"configured": false` with provider `brevo` | `BREVO_API_KEY` or `EMAIL_FROM` is empty. |
-| Provider returns HTTP 401/403 | Wrong/revoked API key. |
+| Provider returns HTTP 401/403 | Wrong/revoked API key. If the body mentions Cloudflare `Error 1010` / `browser_signature_banned`, the request user agent was blocked; the API identifies itself with `User-Agent: KopraGrade/1.0`, so redeploy if this appears. |
 | Provider returns HTTP 400 "sender not verified" | Verify `EMAIL_FROM` in the provider dashboard, or use the provider's test sender. |
 | Email is in spam | Use a verified domain/sender, add SPF/DKIM records in the provider, and avoid all-caps subjects. |
 | Code expires too fast | Increase `PASSWORD_RESET_MINUTES` (default 30). |

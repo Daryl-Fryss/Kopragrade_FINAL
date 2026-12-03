@@ -48,7 +48,15 @@ def _post_json(url: str, payload: dict, headers: dict) -> None:
     request = Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Accept": "application/json", **headers},
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Resend sits behind Cloudflare, which refuses the default Python-urllib
+            # user agent with "Error 1010: browser_signature_banned". Any identifiably
+            # non-browser agent is allowed, so identify the app honestly.
+            "User-Agent": "KopraGrade/1.0 (+https://kopragrade-api.onrender.com)",
+            **headers,
+        },
         method="POST",
     )
     try:

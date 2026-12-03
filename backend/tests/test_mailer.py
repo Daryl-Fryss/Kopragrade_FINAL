@@ -81,6 +81,8 @@ def test_resend_payload(monkeypatch):
 
     assert calls[0]["url"] == "https://api.resend.com/emails"
     assert calls[0]["headers"]["authorization"] == "Bearer resend-key"
+    # Cloudflare in front of api.resend.com rejects the default Python-urllib agent.
+    assert calls[0]["headers"]["user-agent"].startswith("KopraGrade/")
     assert calls[0]["body"]["to"] == ["buyer@example.com"]
     assert calls[0]["body"]["from"] == "KopraGrade <no-reply@example.com>"
     assert "CODE-456" in calls[0]["body"]["text"]
