@@ -41,6 +41,8 @@ class _ForgotPasswordDialogState extends ConsumerState<ForgotPasswordDialog> {
   final _confirm = TextEditingController();
   bool _busy = false;
   bool _sent = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
   String? _error;
 
   @override
@@ -143,20 +145,48 @@ class _ForgotPasswordDialogState extends ConsumerState<ForgotPasswordDialog> {
                       const SizedBox(height: KopraSpace.md),
                       TextFormField(
                         controller: _password,
-                        obscureText: true,
-                        decoration: const InputDecoration(
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
                           labelText: 'New password',
-                          prefixIcon: Icon(Icons.lock_outline),
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _obscurePassword
+                                ? 'Show password'
+                                : 'Hide password',
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 20,
+                            ),
+                            onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                          ),
                         ),
                         validator: validatePassword,
                       ),
                       const SizedBox(height: KopraSpace.md),
                       TextFormField(
                         controller: _confirm,
-                        obscureText: true,
-                        decoration: const InputDecoration(
+                        obscureText: _obscureConfirm,
+                        decoration: InputDecoration(
                           labelText: 'Confirm new password',
-                          prefixIcon: Icon(Icons.lock_outline),
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _obscureConfirm
+                                ? 'Show password'
+                                : 'Hide password',
+                            icon: Icon(
+                              _obscureConfirm
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 20,
+                            ),
+                            onPressed: () => setState(
+                              () => _obscureConfirm = !_obscureConfirm,
+                            ),
+                          ),
                         ),
                         validator: (v) =>
                             validateConfirmPassword(v, _password.text),
@@ -222,6 +252,9 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
+  bool _obscureCurrent = true;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
   String? _error;
 
   @override
@@ -271,10 +304,22 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
               TextFormField(
                 controller: _current,
                 autofocus: true,
-                obscureText: true,
-                decoration: const InputDecoration(
+                obscureText: _obscureCurrent,
+                decoration: InputDecoration(
                   labelText: 'Current password',
-                  prefixIcon: Icon(Icons.lock_outline),
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    tooltip:
+                        _obscureCurrent ? 'Show password' : 'Hide password',
+                    icon: Icon(
+                      _obscureCurrent
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureCurrent = !_obscureCurrent),
+                  ),
                 ),
                 validator: (v) => (v == null || v.isEmpty)
                     ? 'Enter your current password.'
@@ -283,20 +328,44 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
               const SizedBox(height: KopraSpace.md),
               TextFormField(
                 controller: _password,
-                obscureText: true,
-                decoration: const InputDecoration(
+                obscureText: _obscurePassword,
+                decoration: InputDecoration(
                   labelText: 'New password',
-                  prefixIcon: Icon(Icons.lock_reset),
+                  prefixIcon: const Icon(Icons.lock_reset),
+                  suffixIcon: IconButton(
+                    tooltip:
+                        _obscurePassword ? 'Show password' : 'Hide password',
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
                 ),
                 validator: validatePassword,
               ),
               const SizedBox(height: KopraSpace.md),
               TextFormField(
                 controller: _confirm,
-                obscureText: true,
-                decoration: const InputDecoration(
+                obscureText: _obscureConfirm,
+                decoration: InputDecoration(
                   labelText: 'Confirm new password',
-                  prefixIcon: Icon(Icons.lock_reset),
+                  prefixIcon: const Icon(Icons.lock_reset),
+                  suffixIcon: IconButton(
+                    tooltip:
+                        _obscureConfirm ? 'Show password' : 'Hide password',
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
                 ),
                 validator: (v) => validateConfirmPassword(v, _password.text),
               ),

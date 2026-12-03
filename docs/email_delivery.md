@@ -132,6 +132,17 @@ enabled, not the normal Google password. Gmail also requires the sender to match
 path works locally but **not on Render's free plan**, which blocks outbound SMTP ports. That is why
 the HTTPS options are recommended.
 
+### This project's setup
+
+- **Local development** (`backend/.env`) uses `EMAIL_PROVIDER=smtp` with a Gmail App Password, so
+  `localhost` can send reset codes to any Gmail address. `LOG_RESET_CODES=false` keeps the code out
+  of the log even locally.
+- **Production** (Render) uses `EMAIL_PROVIDER=auto` + `RESEND_API_KEY`, because free instances block
+  SMTP ports. The Resend test sender only reaches the account owner until a domain is verified.
+- The web app may be served on a different local port (for example `http://localhost:64010`); it
+  points at `http://localhost:8000` automatically. The API allows the
+  `ngrok-skip-browser-warning` header so the app's CORS preflight passes on both addresses.
+
 ## 6. Development fallback
 
 With no provider configured and `LOG_RESET_CODES=true`, the API writes the code to its log:
