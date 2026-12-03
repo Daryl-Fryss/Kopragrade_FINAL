@@ -1,6 +1,7 @@
-"""Image checks and preprocessing (Pillow), done on the server."""
+"""Image checks and preprocessing (Pillow + OpenCV), done on the server."""
 import io
 
+import cv2
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -30,11 +31,12 @@ def detect_image_type(data: bytes) -> tuple[str, str] | None:
 def preprocess_image(data: bytes) -> np.ndarray:
     """Image bytes -> float32 array of shape (1, 224, 224, 3), RGB, pixel values 0-255.
 
-    Pillow opens the file, fixes the phone's rotation (EXIF), converts to RGB and resizes
-    to 224 x 224 with its bilinear filter. Pillow's bilinear filter is area-weighted when
-    shrinking, which is the same antialiased resize the Keras training pipeline used
-    (tf.keras Resizing). Using a non-antialiased resize here measurably changed the model's
-    answers, so this must stay in step with training.
+    Pillow opens the file, fixes the phone's rotation (EXIF) and converts it to RGB.
+    OpenCV then resizes it to 224 x 224 with non-antialiased bilinear interpolation.
+    This is the same resize used by training (``tf.image.resize(..., antialias=False)``)
+    and by ``train_copra_detector.py``. Pillow's antialiased BILINEAR filter produced
+    visibly different pixels and made the model grade almost every photo as one class,
+    so the resize must stay in step with training.
     The values stay 0-255 on purpose: the model itself rescales them to -1..1
     (see training/model_def.py), exactly as during training.
     """
@@ -44,7 +46,11 @@ def preprocess_image(data: bytes) -> np.ndarray:
             rgb = ImageOps.exif_transpose(img).convert("RGB")
             if rgb.width < 1 or rgb.height < 1:
                 raise ImageProcessingError("Could not read this image.")
-            resized = rgb.resize((MODEL_SIZE, MODEL_SIZE), Image.BILINEAR)
+            resized = cv2.resize(
+                np.asarray(rgb, dtype=np.uint8),
+                (MODEL_SIZE, MODEL_SIZE),
+                interpolation=cv2.INTER_LINEAR,
+            )
             pixels = np.asarray(resized, dtype="float32")
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise ImageProcessingError("Could not read this image.") from exc
